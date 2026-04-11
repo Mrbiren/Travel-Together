@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Trip Budget Planner | Travel Together</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    /* ── Budget Planner Specific Styles ── */
+    .budget-wrapper {
+      padding: 70px 20px 100px;
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+
+    .budget-hero {
+      text-align: center;
+      margin-bottom: 36px;
+      animation: fadeInDown 0.6s ease;
+    }
+
+    @keyframes fadeInDown {
+      from { opacity: 0; transform: translateY(-20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .budget-hero h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      background: var(--primary-gradient);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+    }
+
+    .budget-hero p {
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+
+    .budget-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 680px) {
+      .budget-grid { grid-template-columns: 1fr; }
+    }
+
+    .budget-card {
+      background: var(--glass-bg-dashboard);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border-solid);
+      border-radius: 20px;
+      padding: 26px;
+      box-shadow: 0 8px 32px var(--shadow-soft);
+      animation: fadeUp 0.5s ease both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .budget-card:nth-child(1) { animation-delay: 0.1s; }
+    .budget-card:nth-child(2) { animation-delay: 0.15s; }
+    .budget-card:nth-child(3) { animation-delay: 0.2s; }
+
+    .budget-card h3 {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .budget-card h3 i {
+      color: #667eea;
+    }
+
+    /* Contribution rows */
+    .contrib-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .contrib-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--primary-gradient);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.9rem;
+      flex-shrink: 0;
+    }
+
+    .contrib-name {
+      flex: 1;
+      font-weight: 600;
+      color: var(--text-main);
+      font-size: 0.9rem;
+    }
+
+    .contrib-amount {
+      font-weight: 700;
+      color: #667eea;
+      font-size: 1rem;
+      min-width: 70px;
+      text-align: right;
+    }
+
+    .contrib-input {
+      width: 90px;
+      padding: 6px 10px;
+      border: 1px solid var(--glass-border-input);
+      border-radius: 8px;
+      background: var(--glass-bg-input);
+      color: var(--text-main);
+      font-size: 0.9rem;
+      text-align: right;
+      outline: none;
+      transition: all 0.2s;
+    }
+
+    .contrib-input:focus {
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102,126,234,0.2);
+    }
+
+    .contrib-save-btn {
+      background: var(--primary-gradient);
+      color: white;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+
+    .contrib-save-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(102,126,234,0.4);
+    }
+
+    .total-pool {
+      margin-top: 14px;
+      padding: 12px 16px;
+      background: rgba(102,126,234,0.1);
+      border-radius: 12px;
+      border: 1px solid rgba(102,126,234,0.2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .total-pool-label {
+      font-weight: 600;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .total-pool-amount {
+      font-weight: 800;
+      font-size: 1.3rem;
+      background: var(--primary-gradient);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* Category bars */
+    .category-row {
+      margin-bottom: 14px;
+    }
+
+    .category-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 5px;
+    }
+
+    .category-name {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .category-amounts {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .progress-bar-track {
+      height: 8px;
+      background: var(--glass-bg-section);
+      border-radius: 99px;
+      overflow: hidden;
+      border: 1px solid var(--glass-border-input);
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: var(--primary-gradient);
+      transition: width 0.6s cubic-bezier(0.16,1,0.3,1);
+    }
+
+    .progress-bar-fill.over-budget {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+    }
+
+    /* Expense form */
+    .expense-form {
+      display: grid;
+      grid-template-columns: 1fr 100px;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .expense-form input,
+    .expense-form select {
+      padding: 10px 14px;
+      border: 1px solid var(--glass-border-input);
+      border-radius: 10px;
+      background: var(--glass-bg-input);
+      color: var(--text-main);
+      font-size: 0.9rem;
+      outline: none;
+      transition: all 0.2s;
+    }
+
+    .expense-form input:focus,
+    .expense-form select:focus {
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102,126,234,0.2);
+    }
+
+    .expense-form select option {
+      background: #1e293b;
+      color: white;
+    }
+
+    .add-expense-btn {
+      grid-column: span 2;
+      background: var(--primary-gradient);
+      color: white;
+      border: none;
+      padding: 12px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: all 0.3s;
+      box-shadow: 0 4px 15px rgba(102,126,234,0.3);
+    }
+
+    .add-expense-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(102,126,234,0.4);
+    }
+
+    /* Expense list */
+    .expense-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      background: var(--glass-bg-section);
+      border-radius: 12px;
+      margin-bottom: 8px;
+      border: 1px solid var(--glass-border-input);
+      transition: all 0.2s;
+      animation: fadeUp 0.3s ease;
+    }
+
+    .expense-item:hover {
+      transform: translateX(4px);
+      border-color: rgba(102,126,234,0.3);
+    }
+
+    .expense-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      flex-shrink: 0;
+    }
+
+    .expense-info { flex: 1; min-width: 0; }
+
+    .expense-desc {
+      font-weight: 600;
+      color: var(--text-main);
+      font-size: 0.9rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .expense-meta {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .expense-amount {
+      font-weight: 800;
+      font-size: 1rem;
+      color: var(--text-main);
+      flex-shrink: 0;
+    }
+
+    .expense-delete {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 0.85rem;
+      padding: 4px 6px;
+      border-radius: 6px;
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+
+    .expense-delete:hover {
+      background: rgba(239,68,68,0.1);
+      color: #ef4444;
+    }
+
+    /* Split summary */
+    .split-summary-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    @media(max-width: 480px) { .split-summary-grid { grid-template-columns: 1fr; } }
+
+    .balance-chip {
+      padding: 14px 16px;
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .balance-chip.owed-to-you {
+      background: rgba(46, 213, 115, 0.1);
+      border: 1px solid rgba(46, 213, 115, 0.3);
+    }
+
+    .balance-chip.you-owe {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .balance-chip.settled {
+      background: rgba(148, 163, 184, 0.1);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+
+    .balance-chip-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .balance-chip-amount {
+      font-size: 1.1rem;
+      font-weight: 800;
+    }
+
+    .balance-chip.owed-to-you .balance-chip-amount { color: #2ed573; }
+    .balance-chip.you-owe .balance-chip-amount { color: #ef4444; }
+    .balance-chip.settled .balance-chip-amount { color: var(--text-muted); }
+
+    .debt-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: var(--glass-bg-section);
+      border-radius: 12px;
+      margin-bottom: 8px;
+      border: 1px solid var(--glass-border-input);
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .debt-text {
+      font-size: 0.88rem;
+      color: var(--text-main);
+      flex: 1;
+    }
+
+    .debt-text strong { color: #667eea; }
+
+    .settle-btn {
+      background: linear-gradient(135deg, #2ed573, #00b894);
+      color: white;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 700;
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+
+    .settle-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(46,213,115,0.4);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 30px 20px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .empty-state i {
+      font-size: 2.5rem;
+      margin-bottom: 10px;
+      display: block;
+      opacity: 0.3;
+    }
+
+    .full-width-card {
+      grid-column: span 2;
+    }
+
+    @media(max-width: 680px) { .full-width-card { grid-column: span 1; } }
+
+    /* Stat pills at the top */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    @media(max-width: 480px) { .stats-row { grid-template-columns: 1fr 1fr; } }
+
+    .stat-pill {
+      background: var(--glass-bg-dashboard);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border-solid);
+      border-radius: 16px;
+      padding: 16px 20px;
+      text-align: center;
+      animation: fadeUp 0.5s ease both;
+    }
+
+    .stat-pill-value {
+      font-size: 1.4rem;
+      font-weight: 800;
+      background: var(--primary-gradient);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .stat-pill-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+      font-weight: 600;
+    }
+  </style>
+  <script>
+    if (localStorage.getItem('theme') === 'dark') {
+      document.documentElement.classList.add('dark-mode');
+    }
+  </script>
+</head>
+
+<body>
+  <!-- NAVBAR -->
+  <nav>
+    <div class="logo-container">
+      <img src="copyTravelTogether3.png" alt="logo">
+      <div class="logo">Travel Together</div>
+    </div>
+    <ul>
+      <li><a href="dashboard.html"><i class="fa-solid fa-house"></i> Dashboard</a></li>
+      <li><a href="profile.html">My Profile</a></li>
+      <li><a href="#" onclick="logout()">Logout</a></li>
+      <li>
+        <a href="#" id="themeToggle" onclick="toggleTheme(event)" style="font-size: 1.2rem;" title="Toggle Dark Mode">
+          <i class="fa-solid fa-moon"></i>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+  <script>
+    if (document.documentElement.classList.contains('dark-mode')) {
+      document.querySelector('#themeToggle i').classList.replace('fa-moon', 'fa-sun');
+    }
+    function toggleTheme(e) {
+      e.preventDefault();
+      document.documentElement.classList.toggle('dark-mode');
+      const isDark = document.documentElement.classList.contains('dark-mode');
+      localStorage.setItem('theme', isDark ? 'dark' : 'light');
+      const icon = document.querySelector('#themeToggle i');
+      isDark ? icon.classList.replace('fa-moon', 'fa-sun') : icon.classList.replace('fa-sun', 'fa-moon');
+    }
+  </script>
+
+  <div class="budget-wrapper">
+    <!-- Hero -->
+    <div class="budget-hero">
+      <h1 id="heroTitle">💰 Trip Budget Planner</h1>
+      <p id="heroSubtitle">Plan, track, and split your travel expenses together</p>
+    </div>
+
+    <!-- Stats row -->
+    <div class="stats-row">
+      <div class="stat-pill" style="animation-delay:0.05s">
+        <div class="stat-pill-value" id="statTotal">₹0</div>
+        <div class="stat-pill-label">Total Pool</div>
+      </div>
+      <div class="stat-pill" style="animation-delay:0.1s">
+        <div class="stat-pill-value" id="statSpent">₹0</div>
+        <div class="stat-pill-label">Total Spent</div>
+      </div>
+      <div class="stat-pill" style="animation-delay:0.15s">
+        <div class="stat-pill-value" id="statRemaining">₹0</div>
+        <div class="stat-pill-label">Remaining</div>
+      </div>
+    </div>
+
+    <!-- Top grid -->
+    <div class="budget-grid">
+      <!-- Budget Pool Card -->
+      <div class="budget-card">
+        <h3><i class="fa-solid fa-piggy-bank"></i> Budget Pool</h3>
+        <div id="contributionsList">
+          <div class="empty-state"><i class="fa-solid fa-spinner fa-spin"></i>Loading...</div>
+        </div>
+        <div class="total-pool">
+          <span class="total-pool-label">💰 Total Pool</span>
+          <span class="total-pool-amount" id="totalPool">₹0</span>
+        </div>
+      </div>
+
+      <!-- Category Plan Card -->
+      <div class="budget-card">
+        <h3><i class="fa-solid fa-chart-pie"></i> Spending Plan</h3>
+        <div id="categoryList">
+          <div class="empty-state"><i class="fa-solid fa-spinner fa-spin"></i>Loading...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add Expense + Expense List (full width) -->
+    <div class="budget-card" style="margin-bottom: 24px;">
+      <h3><i class="fa-solid fa-receipt"></i> Expenses</h3>
+
+      <!-- Add Expense Form -->
+      <div class="expense-form" id="addExpenseForm">
+        <input type="text" id="expenseDesc" placeholder="Description (e.g. Hotel Booking)">
+        <input type="number" id="expenseAmount" placeholder="₹ Amount" min="1">
+        <select id="expenseCategory">
+          <option value="Hotel">🏨 Hotel</option>
+          <option value="Food">🍽️ Food</option>
+          <option value="Transport">🚗 Transport</option>
+          <option value="Activities">🎯 Activities</option>
+          <option value="Misc">📦 Misc</option>
+        </select>
+        <select id="expensePaidBy">
+          <option value="">Paid by...</option>
+        </select>
+        <button class="add-expense-btn" onclick="addExpense()">
+          <i class="fa-solid fa-plus" style="margin-right:6px;"></i>Add Expense
+        </button>
+      </div>
+
+      <div id="expensesList">
+        <div class="empty-state">
+          <i class="fa-solid fa-receipt"></i>
+          No expenses yet. Add your first one!
+        </div>
+      </div>
+    </div>
+
+    <!-- Split Summary (full width) -->
+    <div class="budget-card">
+      <h3><i class="fa-solid fa-scale-balanced"></i> Split Summary</h3>
+      <div class="split-summary-grid" id="balanceSummary">
+        <!-- Balance chips injected here -->
+      </div>
+      <div id="debtsList">
+        <div class="empty-state">
+          <i class="fa-solid fa-handshake"></i>
+          All settled up! No debts.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc,
+      onSnapshot, deleteDoc, updateDoc, serverTimestamp, query, where
+    } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBSEFF7N-3wRtwBCBPLsNYtfGL6Pcb5zxc",
+      authDomain: "travel-together-1a76c.firebaseapp.com",
+      projectId: "travel-together-1a76c",
+      storageBucket: "travel-together-1a76c.firebasestorage.app",
+      messagingSenderId: "324149137313",
+      appId: "1:324149137313:web:636b32e541c5c71462c5e0"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const params = new URLSearchParams(window.location.search);
+    const tripId = params.get('tripId');
+
+    if (!tripId) {
+      alert("No trip specified. Redirecting to dashboard.");
+      window.location.href = "dashboard.html";
+    }
+
+    let currentUser = null;
+    let tripData = null;
+    let budgetDoc = null;
+    let tripMembers = []; // [{uid, name, photo}]
+    let allExpenses = [];
+
+    const CATEGORY_ICONS = {
+      Hotel: { icon: 'fa-bed', color: '#6c5ce7', bg: 'rgba(108,92,231,0.12)' },
+      Food: { icon: 'fa-utensils', color: '#e17055', bg: 'rgba(225,112,85,0.12)' },
+      Transport: { icon: 'fa-car', color: '#0984e3', bg: 'rgba(9,132,227,0.12)' },
+      Activities: { icon: 'fa-person-hiking', color: '#00b894', bg: 'rgba(0,184,148,0.12)' },
+      Misc: { icon: 'fa-box', color: '#636e72', bg: 'rgba(99,110,114,0.12)' }
+    };
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) { window.location.href = "login.html"; return; }
+      currentUser = user;
+      await loadTrip();
+    });
+
+    // ── Load trip + budget data ──────────────────────────────────────────────
+    async function loadTrip() {
+      const tripSnap = await getDoc(doc(db, "trips", tripId));
+      if (!tripSnap.exists()) { alert("Trip not found."); window.location.href = "dashboard.html"; return; }
+      tripData = tripSnap.data();
+
+      document.getElementById('heroTitle').textContent =
+        `💰 Trip to ${capitalize(tripData.destination)}`;
+      document.getElementById('heroSubtitle').textContent =
+        `From ${capitalize(tripData.source)} · ${tripData.date} · Budget: ₹${tripData.budget}`;
+
+      // Load member profiles
+      const memberUids = tripData.members || [tripData.userId];
+      const profileFetches = memberUids.map(async uid => {
+        try {
+          const snap = await getDoc(doc(db, "users", uid));
+          const data = snap.exists() ? snap.data() : {};
+          return { uid, name: data.name || (data.email || uid).split('@')[0], photo: data.photoBase64 || null };
+        } catch { return { uid, name: uid.slice(0, 8), photo: null }; }
+      });
+      tripMembers = await Promise.all(profileFetches);
+
+      // Populate "Paid by" dropdown
+      const paidBySelect = document.getElementById('expensePaidBy');
+      paidBySelect.innerHTML = '<option value="">Paid by...</option>';
+      tripMembers.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.uid;
+        opt.textContent = m.name;
+        if (m.uid === currentUser.uid) opt.selected = true;
+        paidBySelect.appendChild(opt);
+      });
+
+      // Load or create budget document
+      const budgetSnap = await getDoc(doc(db, "tripBudgets", tripId));
+      if (budgetSnap.exists()) {
+        budgetDoc = budgetSnap.data();
+      } else {
+        // Create default budget doc
+        const defaultContribs = {};
+        tripMembers.forEach(m => { defaultContribs[m.uid] = { name: m.name, amount: 0 }; });
+        budgetDoc = {
+          tripId,
+          contributions: defaultContribs,
+          categories: [
+            { name: "Hotel", planned: 0 },
+            { name: "Food", planned: 0 },
+            { name: "Transport", planned: 0 },
+            { name: "Activities", planned: 0 },
+            { name: "Misc", planned: 0 }
+          ]
+        };
+        await setDoc(doc(db, "tripBudgets", tripId), { ...budgetDoc, createdAt: serverTimestamp() });
+      }
+
+      // Make sure all current members are in contributions
+      let needsUpdate = false;
+      tripMembers.forEach(m => {
+        if (!budgetDoc.contributions[m.uid]) {
+          budgetDoc.contributions[m.uid] = { name: m.name, amount: 0 };
+          needsUpdate = true;
+        }
+      });
+      if (needsUpdate) {
+        await updateDoc(doc(db, "tripBudgets", tripId), { contributions: budgetDoc.contributions });
+      }
+
+      renderContributions();
+      renderCategories();
+
+      // Real-time expenses listener (no orderBy to avoid composite index requirement)
+      const q = query(collection(db, "expenses"), where("tripId", "==", tripId));
+      onSnapshot(q, snapshot => {
+        allExpenses = snapshot.docs
+          .map(d => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => {
+            const at = a.createdAt?.seconds ?? 0;
+            const bt = b.createdAt?.seconds ?? 0;
+            return at - bt;
+          });
+        renderExpenses();
+        renderSplitSummary();
+        updateStats();
+      });
+    }
+
+    // ── Render Contributions ─────────────────────────────────────────────────
+    function renderContributions() {
+      const list = document.getElementById('contributionsList');
+      const contribs = budgetDoc.contributions;
+      let html = '';
+
+      tripMembers.forEach(m => {
+        const c = contribs[m.uid] || { amount: 0 };
+        const isMe = m.uid === currentUser.uid;
+        const avatarHtml = m.photo
+          ? `<img src="${m.photo}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">`
+          : `<div class="contrib-avatar">${m.name.charAt(0).toUpperCase()}</div>`;
+
+        html += `
+          <div class="contrib-row">
+            ${avatarHtml}
+            <span class="contrib-name">${m.name}${isMe ? ' <span style="font-size:0.7rem;color:var(--text-muted);">(You)</span>' : ''}</span>
+            ${isMe
+              ? `<input class="contrib-input" type="number" id="contrib-${m.uid}" value="${c.amount || ''}" placeholder="₹0" min="0">
+                 <button class="contrib-save-btn" onclick="saveContrib('${m.uid}')">Save</button>`
+              : `<span class="contrib-amount">₹${(c.amount || 0).toLocaleString()}</span>`
+            }
+          </div>`;
+      });
+
+      list.innerHTML = html;
+      updateTotalPool();
+    }
+
+    window.saveContrib = async (uid) => {
+      const input = document.getElementById(`contrib-${uid}`);
+      const amount = parseInt(input.value) || 0;
+      budgetDoc.contributions[uid].amount = amount;
+      await updateDoc(doc(db, "tripBudgets", tripId), { contributions: budgetDoc.contributions });
+      updateTotalPool();
+      updateStats();
+    };
+
+    function updateTotalPool() {
+      const total = Object.values(budgetDoc.contributions).reduce((s, c) => s + (c.amount || 0), 0);
+      document.getElementById('totalPool').textContent = `₹${total.toLocaleString()}`;
+      renderCategories(); // update planned % bars
+      updateStats();
+    }
+
+    // ── Render Categories ────────────────────────────────────────────────────
+    function renderCategories() {
+      const container = document.getElementById('categoryList');
+      const totalPool = Object.values(budgetDoc.contributions).reduce((s, c) => s + (c.amount || 0), 0);
+
+      let html = '';
+      budgetDoc.categories.forEach((cat, idx) => {
+        const spent = allExpenses.filter(e => e.category === cat.name).reduce((s, e) => s + e.amount, 0);
+        const planned = cat.planned || 0;
+        const icon = CATEGORY_ICONS[cat.name] || CATEGORY_ICONS.Misc;
+        const fillPct = planned > 0 ? Math.min((spent / planned) * 100, 100) : 0;
+        const isOver = spent > planned && planned > 0;
+
+        html += `
+          <div class="category-row">
+            <div class="category-header">
+              <span class="category-name">
+                <i class="fa-solid ${icon.icon}" style="color:${icon.color};"></i>
+                ${cat.name}
+              </span>
+              <span class="category-amounts">
+                <span style="color:${isOver ? '#ef4444' : 'var(--text-muted)'}">₹${spent.toLocaleString()}</span>
+                / <input type="number" value="${planned}" min="0" placeholder="Budget"
+                   style="width:70px; background:transparent; border:none; border-bottom:1px dashed var(--glass-border-input); color:var(--text-muted); font-size:0.8rem; outline:none; text-align:right;"
+                   onchange="saveCategoryBudget(${idx}, this.value)">
+              </span>
+            </div>
+            <div class="progress-bar-track">
+              <div class="progress-bar-fill ${isOver ? 'over-budget' : ''}" style="width:${fillPct}%;"></div>
+            </div>
+          </div>`;
+      });
+
+      container.innerHTML = html;
+    }
+
+    window.saveCategoryBudget = async (idx, value) => {
+      budgetDoc.categories[idx].planned = parseInt(value) || 0;
+      await updateDoc(doc(db, "tripBudgets", tripId), { categories: budgetDoc.categories });
+    };
+
+    // ── Add Expense ──────────────────────────────────────────────────────────
+    window.addExpense = async () => {
+      const desc = document.getElementById('expenseDesc').value.trim();
+      const amountRaw = document.getElementById('expenseAmount').value;
+      const amount = parseFloat(amountRaw);
+      const category = document.getElementById('expenseCategory').value;
+      const paidByUid = document.getElementById('expensePaidBy').value;
+
+      if (!desc) {
+        alert("Please enter a description.");
+        return;
+      }
+      if (!amountRaw || isNaN(amount) || amount <= 0) {
+        alert("Please enter a valid amount greater than 0.");
+        return;
+      }
+      if (!paidByUid) {
+        alert("Please select who paid.");
+        return;
+      }
+      if (tripMembers.length === 0) {
+        alert("Trip members are still loading. Please wait a moment and try again.");
+        return;
+      }
+
+      const payer = tripMembers.find(m => m.uid === paidByUid);
+      if (!payer) {
+        alert("Selected payer not found in trip members.");
+        return;
+      }
+
+      const btn = document.querySelector('.add-expense-btn');
+      btn.disabled = true;
+      btn.textContent = 'Adding...';
+
+      try {
+        await addDoc(collection(db, "expenses"), {
+          tripId,
+          description: desc,
+          amount,
+          category,
+          paidBy: { uid: paidByUid, name: payer.name },
+          splitAmong: tripMembers.map(m => m.uid),
+          settled: {},
+          createdAt: serverTimestamp(),
+          addedBy: currentUser.uid
+        });
+
+        document.getElementById('expenseDesc').value = '';
+        document.getElementById('expenseAmount').value = '';
+      } catch (err) {
+        alert("Error adding expense: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-plus" style="margin-right:6px;"></i>Add Expense';
+      }
+    };
+
+    // ── Render Expenses ──────────────────────────────────────────────────────
+    function renderExpenses() {
+      const container = document.getElementById('expensesList');
+      if (allExpenses.length === 0) {
+        container.innerHTML = `<div class="empty-state"><i class="fa-solid fa-receipt"></i>No expenses yet. Add your first one!</div>`;
+        return;
+      }
+
+      container.innerHTML = allExpenses.map(e => {
+        const icon = CATEGORY_ICONS[e.category] || CATEGORY_ICONS.Misc;
+        const perPerson = (e.amount / (e.splitAmong?.length || 1)).toFixed(0);
+        const canDelete = e.addedBy === currentUser.uid || e.paidBy?.uid === currentUser.uid;
+
+        return `
+          <div class="expense-item">
+            <div class="expense-icon" style="background:${icon.bg}; color:${icon.color};">
+              <i class="fa-solid ${icon.icon}"></i>
+            </div>
+            <div class="expense-info">
+              <div class="expense-desc">${e.description}</div>
+              <div class="expense-meta">Paid by <strong>${e.paidBy?.name}</strong> · ${e.category} · ₹${perPerson}/person</div>
+            </div>
+            <div class="expense-amount">₹${e.amount.toLocaleString()}</div>
+            ${canDelete ? `<button class="expense-delete" onclick="deleteExpense('${e.id}')"><i class="fa-solid fa-trash"></i></button>` : ''}
+          </div>`;
+      }).join('');
+
+      renderCategories(); // update progress bars
+    }
+
+    window.deleteExpense = async (id) => {
+      if (!confirm("Delete this expense?")) return;
+      await deleteDoc(doc(db, "expenses", id));
+    };
+
+    // ── Split Summary ────────────────────────────────────────────────────────
+    function renderSplitSummary() {
+      // Calculate net balance for every member
+      const balances = {};
+      tripMembers.forEach(m => { balances[m.uid] = 0; });
+
+      allExpenses.forEach(e => {
+        if (e.isSettlement) {
+          // Settlement: debtor (paidBy) fully paid creditor.
+          // Debtor's balance increases (debt reduces), creditor's balance decreases (credit reduces).
+          const fromUid = e.paidBy?.uid;
+          const toUid = (e.splitAmong || []).find(uid => uid !== fromUid);
+          if (fromUid !== undefined && balances[fromUid] !== undefined) balances[fromUid] += e.amount;
+          if (toUid !== undefined && balances[toUid] !== undefined) balances[toUid] -= e.amount;
+          return;
+        }
+
+        // Normal expense: payer fronted the money, split equally among members
+        const payer = e.paidBy?.uid;
+        const splitAmong = e.splitAmong || tripMembers.map(m => m.uid);
+        const share = e.amount / splitAmong.length;
+
+        splitAmong.forEach(uid => {
+          if (balances[uid] === undefined) balances[uid] = 0;
+          if (uid === payer) {
+            balances[uid] += (e.amount - share); // paid for others, subtract own share
+          } else {
+            balances[uid] -= share; // owes their share
+          }
+        });
+      });
+
+      // Balance chips
+      const myBalance = balances[currentUser.uid] || 0;
+      const balanceSummary = document.getElementById('balanceSummary');
+      balanceSummary.innerHTML = `
+        <div class="balance-chip ${myBalance > 0 ? 'owed-to-you' : myBalance < 0 ? 'you-owe' : 'settled'}">
+          <span class="balance-chip-label">${myBalance > 0 ? '✅ You are owed' : myBalance < 0 ? '🔴 You owe' : '✅ All settled'}</span>
+          <span class="balance-chip-amount">₹${Math.abs(myBalance).toFixed(0)}</span>
+        </div>
+        <div class="balance-chip settled">
+          <span class="balance-chip-label">👥 Group Members</span>
+          <span class="balance-chip-amount">${tripMembers.length}</span>
+        </div>`;
+
+      // Debt rows — compute who owes whom using a greedy algorithm
+      const pos = []; // creditors
+      const neg = []; // debtors
+      tripMembers.forEach(m => {
+        const b = Math.round(balances[m.uid] || 0);
+        if (b > 0) pos.push({ member: m, amount: b });
+        else if (b < 0) neg.push({ member: m, amount: -b });
+      });
+
+      const debts = [];
+      let i = 0, j = 0;
+      while (i < neg.length && j < pos.length) {
+        const settle = Math.min(neg[i].amount, pos[j].amount);
+        if (settle > 0) {
+          debts.push({ from: neg[i].member, to: pos[j].member, amount: settle });
+        }
+        neg[i].amount -= settle;
+        pos[j].amount -= settle;
+        if (neg[i].amount <= 0) i++;
+        if (pos[j].amount <= 0) j++;
+      }
+
+      const debtsList = document.getElementById('debtsList');
+      if (debts.length === 0) {
+        debtsList.innerHTML = `<div class="empty-state"><i class="fa-solid fa-handshake"></i>All settled up! No debts.</div>`;
+      } else {
+        debtsList.innerHTML = debts.map(d => {
+          const isMyDebt = d.from.uid === currentUser.uid;
+          const isOwedToMe = d.to.uid === currentUser.uid;
+          return `
+            <div class="debt-row">
+              <div class="debt-text">
+                <strong>${d.from.name}</strong> owes <strong>${d.to.name}</strong>
+                <span style="color: #ef4444; font-weight:700;"> ₹${d.amount}</span>
+              </div>
+              ${isMyDebt || isOwedToMe
+                ? `<button class="settle-btn" onclick="markSettled('${d.from.uid}', '${d.to.uid}', ${d.amount})">
+                     <i class="fa-solid fa-check"></i> Mark Settled
+                   </button>`
+                : ''}
+            </div>`;
+        }).join('');
+      }
+    }
+
+    window.markSettled = async (fromUid, toUid, amount) => {
+      const fromName = tripMembers.find(m => m.uid === fromUid)?.name || 'Unknown';
+      const toName = tripMembers.find(m => m.uid === toUid)?.name || 'Unknown';
+      if (!confirm(`Mark ₹${amount} settlement from ${fromName} → ${toName}?`)) return;
+
+      try {
+        // Create a single settlement record — fromUid (debtor) paid toUid (creditor)
+        await addDoc(collection(db, "expenses"), {
+          tripId,
+          description: `💸 ${fromName} paid ${toName}`,
+          amount,
+          category: 'Misc',
+          paidBy: { uid: fromUid, name: fromName },
+          splitAmong: [fromUid, toUid],
+          isSettlement: true,
+          createdAt: serverTimestamp(),
+          addedBy: currentUser.uid
+        });
+      } catch (err) {
+        alert("Error recording settlement: " + err.message);
+      }
+    };
+
+    // ── Stats ────────────────────────────────────────────────────────────────
+    function updateStats() {
+      const totalPool = Object.values(budgetDoc.contributions).reduce((s, c) => s + (c.amount || 0), 0);
+      const totalSpent = allExpenses.filter(e => !e.isSettlement).reduce((s, e) => s + e.amount, 0);
+      const remaining = totalPool - totalSpent;
+
+      document.getElementById('statTotal').textContent = `₹${totalPool.toLocaleString()}`;
+      document.getElementById('statSpent').textContent = `₹${totalSpent.toLocaleString()}`;
+      document.getElementById('statRemaining').textContent = `₹${Math.max(0, remaining).toLocaleString()}`;
+      document.getElementById('statRemaining').style.color = remaining < 0 ? '#ef4444' : '';
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+    function capitalize(str) {
+      return str ? str.charAt(0).toUpperCase() + str.slice(1) : '';
+    }
+
+    window.logout = () => signOut(auth).then(() => window.location.href = "login.html");
+  </script>
+</body>
+
+</html>
+

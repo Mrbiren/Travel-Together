@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Update Profile</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    /* Profile specific customizations using global variables from style.css */
+    .profile-photo-container {
+      position: relative;
+      width: 160px;
+      height: 160px;
+      margin: 0 auto 30px;
+    }
+
+    .profile-photo {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 4px solid rgba(255, 255, 255, 0.8);
+      box-shadow: 0 8px 32px rgba(31, 38, 135, 0.15);
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      will-change: transform;
+    }
+
+    .photo-upload-label {
+      position: absolute;
+      bottom: 5px;
+      right: 5px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      width: 45px;
+      height: 45px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 15px rgba(118, 75, 162, 0.3);
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      font-size: 1.2rem;
+      will-change: transform;
+      border: 2px solid rgba(255, 255, 255, 0.8);
+    }
+
+    .photo-upload-label:hover {
+      transform: scale(1.15) rotate(5deg);
+    }
+
+    .profile-photo-container:hover .profile-photo {
+      transform: scale(1.02);
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .loading-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(255, 255, 255, 0.6);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #764ba2;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- NAVBAR (Floating Glass Pill) -->
+  <nav>
+    <div class="logo-container">
+      <img src="TravelTogether3.png" alt="logo">
+      <div class="logo">Travel Together</div>
+    </div>
+    <ul>
+      <li><a href="dashboard.html">Home</a></li>
+      <li><a href="profile.html">My Profile</a></li>
+      <li><a href="#" onclick="logout()">Logout</a></li>
+      <li><a href="#" id="messagesIcon" title="Messages" onclick="window.toggleChatPopup(event)"><i class="fa-solid fa-paper-plane"></i></a></li>
+      <li class="nav-item-relative">
+        <a href="#" id="notifBell" onclick="toggleNotifDropdown(event)" style="font-size: 1.2rem;" title="Notifications">
+            <i class="fa-solid fa-bell"></i>
+            <span id="notifBadge" class="notification-badge">0</span>
+        </a>
+        <div id="notifDropdown" class="notification-dropdown">
+            <div class="notification-header">
+                <span>Notifications</span>
+                <span id="notifCount">0 Pending</span>
+            </div>
+            <ul id="notifList" class="notification-list">
+                <li class="no-notifications">No new notifications</li>
+            </ul>
+        </div>
+      </li>
+      <li>
+        <a href="#" id="themeToggle" onclick="toggleTheme(event)" style="font-size: 1.2rem;" title="Toggle Dark Mode">
+          <i class="fa-solid fa-moon"></i>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+
+
+  <!-- THEME TOGGLE LOGIC -->
+  <script>
+    if (document.documentElement.classList.contains('dark-mode')) {
+      document.querySelector('#themeToggle i').classList.replace('fa-moon', 'fa-sun');
+    }
+
+    function toggleTheme(e) {
+      e.preventDefault();
+      document.documentElement.classList.toggle('dark-mode');
+      const isDark = document.documentElement.classList.contains('dark-mode');
+      localStorage.setItem('theme', isDark ? 'dark' : 'light');
+      
+      const icon = document.querySelector('#themeToggle i');
+      if (isDark) {
+        icon.classList.replace('fa-moon', 'fa-sun');
+      } else {
+        icon.classList.replace('fa-sun', 'fa-moon');
+      }
+    }
+  </script>
+
+  <div id="loading" class="loading-overlay">Loading Profile...</div>
+
+  <div class="dashboard-wrapper">
+    <div class="dashboard profile-container" style="display: none;" id="profileContent">
+      <div style="text-align: center; margin-bottom: 30px;">
+        <h2 style="font-size: 28px; background: var(--text-gradient); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 5px;">My Profile</h2>
+        <p id="userEmailDisplay" style="color: var(--text-muted); font-weight: 500;"></p>
+      </div>
+
+      <div class="profile-photo-container">
+        <img src="https://via.placeholder.com/150?text=No+Photo" id="profileImage" class="profile-photo"
+          alt="Profile Photo">
+        <label for="photoUpload" class="photo-upload-label" id="editPhotoLabel" title="Upload Photo">
+          <i class="fa-solid fa-camera"></i>
+        </label>
+        <input type="file" id="photoUpload" accept="image/*">
+      </div>
+
+      <div class="dashboard-section form-group">
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <label for="name" style="font-weight: 600; color: var(--text-main); font-size: 0.9rem;"><i class="fa-solid fa-user-pen"
+              style="color: var(--primary-color); margin-right: 4px;"></i> Full Name</label>
+          <input type="text" id="name" placeholder="E.g. John Doe">
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <label for="age" style="font-weight: 600; color: var(--text-main); font-size: 0.9rem;"><i class="fa-solid fa-cake-candles"
+              style="color: var(--primary-color); margin-right: 4px;"></i> Age</label>
+          <input type="number" id="age" placeholder="E.g. 25">
+        </div>
+
+        <div class="full-width" style="display: flex; flex-direction: column; gap: 8px;">
+          <label for="city" style="font-weight: 600; color: var(--text-main); font-size: 0.9rem;"><i
+              class="fa-solid fa-location-dot" style="color: var(--primary-color); margin-right: 4px;"></i> City / Place</label>
+          <input type="text" id="city" placeholder="E.g. Mumbai">
+        </div>
+
+        <div class="full-width" style="display: flex; flex-direction: column; gap: 8px;">
+          <label for="interests" style="font-weight: 600; color: var(--text-main); font-size: 0.9rem;"><i
+              class="fa-solid fa-lightbulb" style="color: var(--primary-color); margin-right: 4px;"></i> Travel Interests</label>
+          <input type="text" id="interests" placeholder="E.g. Trekking, Food, Photography">
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <label for="budget" style="font-weight: 600; color: var(--text-main); font-size: 0.9rem;"><i
+              class="fa-solid fa-wallet" style="color: var(--primary-color); margin-right: 4px;"></i> Trip Budget (Approx)</label>
+          <input type="number" id="budget" placeholder="E.g. 15000">
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <label for="travelDate" style="font-weight: 600; color: var(--text-main); font-size: 0.9rem;"><i
+              class="fa-solid fa-calendar-alt" style="color: var(--primary-color); margin-right: 4px;"></i> Next Travel Date</label>
+          <input type="date" id="travelDate">
+        </div>
+      </div>
+
+      <button id="saveBtn" onclick="saveProfile()"><i class="fa-solid fa-floppy-disk" style="margin-right: 6px;"></i> Save Profile
+        Settings</button>
+
+      <!-- Connection action buttons shown only when viewing another user's profile -->
+      <div id="connectionActions" style="display:none; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; justify-content: center;">
+        <!-- State: Not connected -->
+        <button id="followProfileBtn" style="display:none; background: linear-gradient(135deg,#667eea,#764ba2); padding: 10px 24px; border-radius: 10px; font-size: 0.9rem; display:none; align-items:center; gap:8px;">
+          <i class="fa-solid fa-user-plus"></i> Follow
+        </button>
+        <!-- State: Pending -->
+        <button id="pendingProfileBtn" style="display:none; background: #f59e0b; padding: 10px 24px; border-radius: 10px; font-size: 0.9rem; align-items:center; gap:8px; cursor: default; opacity:0.8;" disabled>
+          <i class="fa-solid fa-clock"></i> Request Pending
+        </button>
+        <!-- State: Connected -->
+        <button id="unfollowProfileBtn" style="display:none; background: #64748b; padding: 10px 20px; border-radius: 10px; font-size: 0.9rem; align-items:center; gap:8px;">
+          <i class="fa-solid fa-user-minus"></i> Unfollow
+        </button>
+        <button id="blockProfileBtn" style="display:none; background: #ef4444; padding: 10px 20px; border-radius: 10px; font-size: 0.9rem; align-items:center; gap:8px;">
+          <i class="fa-solid fa-ban"></i> Block
+        </button>
+      </div>
+
+      <div class="dashboard-section" style="margin-top: 20px;">
+        <h3 style="margin-bottom: 20px; color: var(--text-main); display: flex; align-items: center; gap: 10px;"><i
+            class="fa-solid fa-suitcase-rolling" style="color: var(--primary-color);"></i> My Added Trips</h3>
+        <ul id="myTripsList" class="result-box" style="padding: 0; background: transparent;">
+          <!-- Trips will be injected here by JS matching the new li layout -->
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import { getFirestore, collection, query, where, getDocs, deleteDoc, doc, setDoc, getDoc, onSnapshot, serverTimestamp, orderBy, addDoc, updateDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+    import { initChatSystem } from "./chatManager.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBSEFF7N-3wRtwBCBPLsNYtfGL6Pcb5zxc",
+      authDomain: "travel-together-1a76c.firebaseapp.com",
+      projectId: "travel-together-1a76c",
+      storageBucket: "travel-together-1a76c.firebasestorage.app",
+      messagingSenderId: "324149137313",
+      appId: "1:324149137313:web:636b32e541c5c71462c5e0",
+      // ADD THE REALTIME DB URL (Crucial for Realtime Database initialization)
+      databaseURL: "https://travel-together-1a76c-default-rtdb.firebaseio.com/"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    // INITIALIZE FIRESTORE
+    const db = getFirestore(app);
+
+    let currentUser = null;
+    let base64Photo = null; // Store the converted image string
+
+    // Handle Auth State
+    onAuthStateChanged(auth, async (user) => {
+      const loading = document.getElementById('loading');
+      const profileContent = document.getElementById('profileContent');
+
+      if (!user) {
+        window.location.href = "login.html";
+      } else if (user.emailVerified === false) {
+        alert("Please verify your email first!");
+        signOut(auth).then(() => window.location.href = "login.html");
+      } else {
+        currentUser = user;
+        const urlParams = new URLSearchParams(window.location.search);
+        const viewUid = urlParams.get('uid');
+        const isOwner = !viewUid || viewUid === currentUser.uid;
+        const targetUid = viewUid || currentUser.uid;
+
+        document.getElementById('userEmailDisplay').innerText = user.email;
+        
+        // Start notifications listener for the logged-in user
+        listenForNotifications(currentUser.uid);
+
+        if (!isOwner) {
+            // Read-only mode for viewing another user's profile
+            document.querySelector('h2').innerText = "User Profile";
+            document.getElementById('editPhotoLabel').style.display = 'none';
+            document.getElementById('saveBtn').style.display = 'none';
+            document.querySelectorAll('input').forEach(i => i.readOnly = true);
+
+            const actionDiv = document.getElementById('connectionActions');
+            actionDiv.style.display = 'flex';
+
+            // Check connection status
+            const connSnap = await getDoc(doc(db, "connections", `${currentUser.uid}_${targetUid}`));
+            const connStatus = connSnap.exists() ? connSnap.data().status : null;
+
+            if (connStatus === 'accepted') {
+                // Already connected — show Unfollow + Block
+                document.getElementById('unfollowProfileBtn').style.display = 'flex';
+                document.getElementById('blockProfileBtn').style.display = 'flex';
+
+                document.getElementById('unfollowProfileBtn').addEventListener('click', async () => {
+                    if (!confirm('Unfollow this user? Your private chat will no longer be accessible.')) return;
+                    try {
+                        await deleteDoc(doc(db, "connections", `${currentUser.uid}_${targetUid}`));
+                        await deleteDoc(doc(db, "connections", `${targetUid}_${currentUser.uid}`));
+                        alert('Unfollowed successfully.');
+                        window.location.href = 'dashboard.html';
+                    } catch (err) { alert('Error: ' + err.message); }
+                });
+
+                document.getElementById('blockProfileBtn').addEventListener('click', async () => {
+                    const name = document.getElementById('name').value || 'this user';
+                    if (!confirm(`Block ${name}? They won't be able to send you connect requests.`)) return;
+                    try {
+                        await deleteDoc(doc(db, "connections", `${currentUser.uid}_${targetUid}`));
+                        await deleteDoc(doc(db, "connections", `${targetUid}_${currentUser.uid}`));
+                        await setDoc(doc(db, "blocks", `${currentUser.uid}_${targetUid}`), {
+                            blockedBy: currentUser.uid, blockedUser: targetUid, createdAt: serverTimestamp()
+                        });
+                        alert(`${name} has been blocked.`);
+                        window.location.href = 'dashboard.html';
+                    } catch (err) { alert('Error: ' + err.message); }
+                });
+
+            } else if (connStatus === 'pending') {
+                // Request already sent — show Pending
+                document.getElementById('pendingProfileBtn').style.display = 'flex';
+
+            } else {
+                // Not connected — show Follow button
+                const followBtn = document.getElementById('followProfileBtn');
+                followBtn.style.display = 'flex';
+
+                followBtn.addEventListener('click', async () => {
+                    try {
+                        followBtn.disabled = true;
+                        followBtn.innerHTML = '<i class="fa-solid fa-clock"></i> Sending...';
+
+                        const myName = document.getElementById('name') && !isOwner
+                            ? (await getDoc(doc(db, "users", currentUser.uid))).data()?.name || currentUser.email.split('@')[0]
+                            : currentUser.email.split('@')[0];
+
+                        const targetName = document.getElementById('name').value || 'User';
+
+                        // Create pending connection
+                        await setDoc(doc(db, "connections", `${currentUser.uid}_${targetUid}`), {
+                            userId: currentUser.uid,
+                            connectedUserId: targetUid,
+                            status: 'pending',
+                            partnerName: targetName,
+                            timestamp: serverTimestamp()
+                        });
+
+                        // Send notification
+                        await addDoc(collection(db, "notifications"), {
+                            toUserId: targetUid,
+                            fromUserId: currentUser.uid,
+                            fromUserName: myName,
+                            timestamp: serverTimestamp(),
+                            type: 'request',
+                            message: `<strong>${myName}</strong> wants to connect with you!`,
+                            status: 'unread'
+                        });
+
+                        followBtn.style.display = 'none';
+                        document.getElementById('pendingProfileBtn').style.display = 'flex';
+                    } catch (err) {
+                        followBtn.disabled = false;
+                        followBtn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Follow';
+                        alert('Error: ' + err.message);
+                    }
+                });
+            }
+        }
+
+        try {
+          // Fetch Profile details (RTDB) and user's past Trips (Firestore) in parallel
+          await Promise.all([fetchProfileData(targetUid), fetchUserTrips(targetUid)]);
+        } catch (fatalError) {
+          console.error("Fatal Error loading data:", fatalError);
+          alert("Error loading profile: " + fatalError.message);
+        } finally {
+          loading.style.display = 'none';
+          profileContent.style.display = 'block';
+        }
+        
+        initChatSystem(app, auth, db, user);
+      }
+    });
+
+    // Notifications Logic
+    window.toggleNotifDropdown = (e) => {
+        e.preventDefault();
+        const dropdown = document.getElementById('notifDropdown');
+        const isOpening = !dropdown.classList.contains('active');
+        dropdown.classList.toggle('active');
+
+        if (isOpening) {
+            markNotificationsAsRead();
+        }
+    };
+
+    window.addEventListener('click', (e) => {
+        const dropdown = document.getElementById('notifDropdown');
+        const bell = document.getElementById('notifBell');
+        if (!dropdown.contains(e.target) && !bell.contains(e.target)) {
+            dropdown.classList.remove('active');
+        }
+    });
+
+    const processedNotifs = {}; // For session-level feedback
+
+    function listenForNotifications(uid) {
+        const q = query(collection(db, "notifications"), where("toUserId", "==", uid), orderBy("timestamp", "desc"));
+        onSnapshot(q, (snapshot) => {
+            const badge = document.getElementById('notifBadge');
+            const countText = document.getElementById('notifCount');
+            const list = document.getElementById('notifList');
+            
+            const allDocs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            const unreadNotifs = allDocs.filter(n => n.status === 'unread');
+            const processedBatch = Object.values(processedNotifs);
+
+            // Merge actual data with session-processed items
+            const entries = [...allDocs];
+            processedBatch.forEach(p => {
+               if (!entries.find(e => e.id === p.id)) entries.push(p); 
+            });
+
+            const unreadCount = unreadNotifs.length;
+
+            badge.innerText = unreadCount;
+            badge.style.display = unreadCount > 0 ? 'flex' : 'none';
+            countText.innerText = `${unreadCount} New`;
+            list.innerHTML = "";
+
+            if (entries.length === 0) {
+                list.innerHTML = '<li class="no-notifications">No new notifications</li>';
+                return;
+            }
+
+            entries.forEach((n) => {
+                const id = n.id;
+                const li = document.createElement('li');
+                li.className = 'notification-item';
+                
+                if (n.sessionStatus) {
+                    li.innerHTML = `<div class="notification-text">You ${n.sessionStatus} <strong>${n.fromUserName}</strong></div>`;
+                } else {
+                    let message = n.message;
+                    if (!message) {
+                        if (n.type === 'accepted') message = `<strong>${n.fromUserName}</strong> accepted your request!`;
+                        else if (n.type === 'join_trip') message = `<strong>${n.fromUserName}</strong> joined your trip!`;
+                        else if (n.type === 'message') message = `New message from <strong>${n.fromUserName}</strong>`;
+                        else if (n.type === 'group_message') message = `New group message from <strong>${n.fromUserName}</strong>`;
+                        else message = `<strong>${n.fromUserName}</strong> wants to connect!`;
+                    }
+
+                    li.innerHTML = `
+                        <div class="notification-text">${message}</div>
+                        <div class="notification-actions">
+                            ${n.type === 'request' ? `
+                                <button id="accept-${id}" class="btn-accept" onclick="acceptRequest('${id}', '${n.fromUserId}', '${n.fromUserName}')">Accept</button>
+                            ` : ''}
+                            ${n.type === 'join_request' ? `
+                                <button class="btn-accept" onclick="approveJoinRequest('${id}', '${n.fromUserId}', '${n.tripId}', '${n.fromUserName}')">Approve</button>
+                                <button class="btn-delete" onclick="rejectJoinRequest('${id}', '${n.fromUserId}', '${n.tripId}')" style="margin-top: 5px;">Reject</button>
+                            ` : ''}
+                            ${(n.type === 'accepted' || n.type === 'message' || n.type === 'join_approved') ? `
+                                <!-- Chat System Removed -->
+                            ` : ''}
+                            ${(n.type === 'join_trip' || n.type === 'group_message' || n.type === 'join_approved') ? `
+                                <!-- Trip Room System Removed -->
+                            ` : ''}
+                            <button id="delete-${id}" class="btn-delete" onclick="deleteNotification('${id}', '${n.fromUserName}')">
+                                ${(n.type === 'accepted' || n.type === 'join_approved') ? 'Dismiss' : 'Delete'}
+                            </button>
+                        </div>
+                    `;
+                    if (n.status === 'unread') li.classList.add('unread');
+                }
+                list.appendChild(li);
+            });
+        }, (err) => {
+            console.error("Notifications Listener Error:", err);
+            if (err.message.includes("index")) {
+                alert("Firestore Index Missing! Please check the browser console and click the provided link to create the required index for notifications.");
+            }
+        });
+    }
+
+    async function deleteNotification(id, name) {
+        if (!confirm(`Are you sure you want to delete notification from ${name}?`)) return;
+        try {
+            await deleteDoc(doc(db, "notifications", id));
+        } catch (err) {
+            console.error("Delete Notification Error:", err);
+        }
+    }
+    window.deleteNotification = deleteNotification;
+
+    window.approveJoinRequest = async (notifId, requesterId, tripId, requesterName) => {
+        try {
+            const user = auth.currentUser;
+            const myName = user.displayName || user.email.split('@')[0];
+
+            // 1. Update trip members
+            const tripRef = doc(db, "trips", tripId);
+            const tripSnap = await getDoc(tripRef);
+            const tripData = tripSnap.exists() ? tripSnap.data() : {};
+
+            await updateDoc(tripRef, {
+                members: arrayUnion(requesterId),
+                pendingMembers: (tripData.pendingMembers || []).filter(id => id !== requesterId)
+            });
+
+            // 2. Update group members (if group exists for this trip)
+            const groupsQuery = query(collection(db, "groups"), where("tripId", "==", tripId));
+            const groupSnaps = await getDocs(groupsQuery);
+            for (const gDoc of groupSnaps.docs) {
+               await updateDoc(doc(db, "groups", gDoc.id), {
+                   members: arrayUnion(requesterId)
+               });
+            }
+
+            // 3. Notify requester
+            await addDoc(collection(db, "notifications"), {
+                toUserId: requesterId,
+                fromUserId: user.uid,
+                fromUserName: myName,
+                timestamp: serverTimestamp(),
+                type: 'join_approved',
+                message: `Your request to join <strong>${tripData.destination}</strong> was approved!`,
+                status: 'unread',
+                tripId: tripId
+            });
+
+            // 4. Delete the original notification
+            await deleteDoc(doc(db, "notifications", notifId));
+
+            alert(`You approved ${requesterName} to join the trip!`);
+        } catch (err) {
+            console.error("Approval error:", err);
+            alert("Approval failed: " + err.message);
+        }
+    };
+
+    window.rejectJoinRequest = async (notifId, requesterId, tripId) => {
+        try {
+            const tripRef = doc(db, "trips", tripId);
+            const tripSnap = await getDoc(tripRef);
+            if (tripSnap.exists()) {
+                const pending = tripSnap.data().pendingMembers || [];
+                await updateDoc(tripRef, {
+                    pendingMembers: pending.filter(id => id !== requesterId)
+                });
+            }
+            await deleteDoc(doc(db, "notifications", notifId));
+            alert("Request rejected.");
+        } catch (err) {
+            console.error("Rejection error:", err);
+        }
+    };
+
+    async function markNotificationsAsRead() {
+        if (!currentUser) return;
+        const q = query(collection(db, "notifications"), where("toUserId", "==", currentUser.uid), where("status", "==", "unread"));
+        try {
+            const snap = await getDocs(q);
+            const promises = snap.docs.map(d => setDoc(doc(db, "notifications", d.id), { status: 'read' }, { merge: true }));
+            await Promise.all(promises);
+        } catch (err) {
+            console.error("Error marking read:", err);
+        }
+    }
+
+    window.acceptRequest = async (notifId, senderId, senderName) => {
+        const btn = document.getElementById(`accept-${notifId}`);
+        if (btn && btn.disabled) return;
+        if (btn) btn.disabled = true;
+
+        try {
+            const myId = currentUser.uid;
+            const myName = (new URLSearchParams(window.location.search)).get('uid') ? (currentUser.name || currentUser.email) : (document.getElementById('name').value || currentUser.email);
+
+            processedNotifs[notifId] = { id: notifId, fromUserName: senderName, sessionStatus: 'Accepted' };
+
+            // 2. Add/Update connections for both users
+            await setDoc(doc(db, "connections", `${myId}_${senderId}`), {
+                userId: myId,
+                connectedUserId: senderId,
+                status: 'accepted',
+                partnerName: senderName,
+                timestamp: serverTimestamp()
+            });
+            await setDoc(doc(db, "connections", `${senderId}_${myId}`), {
+                userId: senderId,
+                connectedUserId: myId,
+                status: 'accepted',
+                partnerName: myName,
+                timestamp: serverTimestamp()
+            });
+
+            // 3. Notify the sender
+            await addDoc(collection(db, "notifications"), {
+                toUserId: senderId,
+                fromUserId: myId,
+                fromUserName: myName,
+                timestamp: serverTimestamp(),
+                type: 'accepted',
+                message: `<strong>${myName}</strong> accepted your connect request!`,
+                status: 'unread'
+            });
+
+            await deleteDoc(doc(db, "notifications", notifId));
+            
+            alert(`You are now connected with ${senderName}!`);
+            // window.location.href = `chat.html?user=${senderId}`; // Chat removed
+        } catch (err) { 
+            console.error("Accept Error:", err);
+            alert("Accept Error: " + err.message); 
+        }
+    };
+
+
+
+
+    // Handle File Selection & Convert to Base64
+    document.getElementById('photoUpload').addEventListener('change', function (e) {
+      if (e.target.files && e.target.files[0]) {
+        const file = e.target.files[0];
+
+        // RTDB handles strings better, but still keep it under a reasonable size
+        if (file.size > 2 * 1024 * 1024) { // 2MB limit
+          alert("File is too large! Please choose an image under 2MB.");
+          e.target.value = ""; // Clear selection
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function (event) {
+          base64Photo = event.target.result; // The base64 string
+          document.getElementById('profileImage').src = base64Photo; // Preview it
+        }
+        reader.readAsDataURL(file);
+      }
+    });
+
+    // Fetch existing profile data from Firestore
+    async function fetchProfileData(targetUid) {
+      try {
+        const docRef = doc(db, "users", targetUid);
+        const docSnap = await getDoc(docRef);
+
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          if (data.name) document.getElementById('name').value = data.name;
+          if (data.age) document.getElementById('age').value = data.age;
+          if (data.city) document.getElementById('city').value = data.city;
+          if (data.interests) document.getElementById('interests').value = data.interests;
+          if (data.budget) document.getElementById('budget').value = data.budget;
+          if (data.travelDate) document.getElementById('travelDate').value = data.travelDate;
+          
+          if (! (new URLSearchParams(window.location.search)).get('uid')) {
+              document.getElementById('userEmailDisplay').innerText = data.email || currentUser.email;
+          } else {
+              document.getElementById('userEmailDisplay').innerText = data.email || "User Profile";
+          }
+
+          if (data.photoBase64) {
+            document.getElementById('profileImage').src = data.photoBase64;
+            base64Photo = data.photoBase64; // Keep it so we don't lose it on next save
+          }
+        }
+      } catch (error) {
+        console.error("Error fetching profile from Firestore:", error);
+      }
+    }
+
+
+    // Save Profile Logic (Firestore ONLY)
+    window.saveProfile = async () => {
+      const saveBtn = document.querySelector('button[onclick="saveProfile()"]');
+      saveBtn.innerText = "Saving...";
+      saveBtn.disabled = true;
+
+      const name = document.getElementById('name').value.trim();
+      const age = document.getElementById('age').value.trim();
+      const city = document.getElementById('city').value.trim();
+      const interests = document.getElementById('interests').value.trim();
+      const budget = document.getElementById('budget').value.trim();
+      const travelDate = document.getElementById('travelDate').value;
+
+      try {
+        // Save everything DIRECTLY to Firestore at the path users/[UID]
+        await setDoc(doc(db, "users", currentUser.uid), {
+          name: name,
+          age: age,
+          city: city,
+          interests: interests,
+          budget: budget ? parseInt(budget) : null,
+          travelDate: travelDate,
+          photoBase64: base64Photo,
+          email: currentUser.email,
+          updatedAt: serverTimestamp()
+        });
+
+        alert("Profile updated successfully!");
+      } catch (error) {
+        console.error("Error saving profile to Firestore: ", error);
+        alert("Failed to save profile: " + error.message);
+      } finally {
+        saveBtn.innerText = "Save Profile";
+        saveBtn.disabled = false;
+      }
+    };
+
+    // Fetch User's Trips from Firestore
+    async function fetchUserTrips(targetUid) {
+      const tripsList = document.getElementById('myTripsList');
+      tripsList.innerHTML = "<li>Loading trips...</li>";
+
+      try {
+        const q = query(collection(db, "trips"), where("userId", "==", targetUid));
+        const querySnapshot = await getDocs(q);
+
+
+        tripsList.innerHTML = "";
+
+        if (querySnapshot.empty) {
+          tripsList.innerHTML = "<li style='text-align:center; color:var(--text-muted);'>You haven't added any trips yet. <br><a href='dashboard.html'>Add a trip from the Dashboard!</a></li>";
+          return;
+        }
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const isOwner = !urlParams.get('uid') || urlParams.get('uid') === currentUser.uid;
+
+        querySnapshot.forEach((docSnap) => {
+          const trip = docSnap.data();
+          const tripId = docSnap.id;
+
+          const li = document.createElement('li');
+          // No need for inline styles, the class handles everything
+
+          li.innerHTML = `
+            <div style="flex: 1;">
+              <h4 style="margin-bottom: 8px; font-size: 1.1rem; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+                <img src="plane.png" style="width: 20px; height: 20px; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.1));" alt="plane"> <span style="text-transform: capitalize;">${trip.source}</span> <i class="fa-solid fa-arrow-right-long" style="color: var(--text-subtle); font-size: 0.8rem;"></i> <span style="text-transform: capitalize;">${trip.destination}</span>
+              </h4>
+              <p style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 5px;"><i class="fa-regular fa-calendar-days" style="margin-right: 6px; width: 14px;"></i> Date: <strong>${trip.date}</strong></p>
+              <p style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 5px;"><i class="fa-solid fa-wallet" style="margin-right: 6px; width: 14px;"></i> Budget: <strong>${trip.budget}</strong></p>
+              <p style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 5px;"><i class="fa-solid fa-person-hiking" style="margin-right: 6px; width: 14px;"></i> Interests: <strong>${trip.interests}</strong></p>
+            </div>
+            ${isOwner ? `
+            <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-end;">
+              <a href="budget.html?tripId=${tripId}" style="display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(135deg,#667eea,#764ba2); color: white; padding: 10px 16px; border-radius: 10px; font-size: 0.9rem; font-weight: 600; text-decoration: none; white-space: nowrap;">
+                <i class="fa-solid fa-piggy-bank"></i> Budget Planner
+              </a>
+              <button onclick="deleteTrip('${tripId}')" style="background: #ef4444; padding: 10px 16px; width: auto; font-size: 0.9rem;"><i class="fa-solid fa-trash-can" style="margin-right: 6px;"></i> Delete</button>
+            </div>` : ''}`;
+          tripsList.appendChild(li);
+        });
+
+      } catch (error) {
+        console.error("Error fetching trips:", error);
+        tripsList.innerHTML = "<li style='color:red;'>Failed to load trips.</li>";
+      }
+    }
+
+    // Delete a specific trip (Requires proper Firestore deletion rules)
+    window.deleteTrip = async (tripId) => {
+      if (confirm("Are you sure you want to delete this trip?")) {
+        try {
+          await deleteDoc(doc(db, "trips", tripId));
+          alert("Trip deleted!");
+          fetchUserTrips(); // Refresh the list
+        } catch (e) {
+          console.error("Error deleting trip:", e);
+          alert("Failed to delete trip. Check Firestore Rules.");
+        }
+      }
+    };
+
+
+
+    // Logout Logic
+    window.logout = () => {
+      signOut(auth).then(() => {
+        window.location.href = "login.html";
+      }).catch((error) => console.error("Logout Error", error));
+    };
+  </script>
+
+</body>
+
+</html>

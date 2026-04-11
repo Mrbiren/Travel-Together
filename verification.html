@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Email Verification</title>
+  <link rel="stylesheet" href="login.css">
+</head>
+<body>
+
+<div class="container" style="height:350px;display:flex;align-items:center;justify-content:center;">
+  
+  <div style="text-align:center;padding:30px;">
+    
+    <h2>Email Verification Required</h2>
+    
+    <p id="message"></p>
+
+    <button onclick="goLogin()" class="main-btn">
+      Login
+    </button>
+
+  </div>
+
+</div>
+
+<script>
+
+const email = localStorage.getItem("verifyEmail");
+
+document.getElementById("message").innerText =
+"We have sent you a verification email to " + email +
+". Please verify it and log in.";
+
+
+function goLogin(){
+  window.location.href="login.html";
+}
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Travel Together | Join Us</title>
+    <link rel="stylesheet" href="login.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/dist/css/all.min.css">
+</head>
+
+<body>
+
+    <video autoplay muted loop id="bg-video">
+        <source src="https://res.cloudinary.com/dprpg9bbq/video/upload/v1775850797/Travel_pkg6my.mp4" type="video/mp4">
+    </video>
+
+    <nav class="navbar">
+        <!-- Left: Brand -->
+        <div class="icon">
+            <i class="fas fa-plane"></i>
+            <h2>Travel <span class="brand-light">Together</span></h2>
+        </div>
+
+        <!-- Center: Tagline -->
+        <div class="navbar-center">
+            <p class="navbar-tagline">Your World. Your Crew. Your Adventure.</p>
+            <div class="navbar-destinations">
+                <span>Paris</span>
+                <span class="dest-dot"></span>
+                <span>Bali</span>
+                <span class="dest-dot"></span>
+                <span>Tokyo</span>
+                <span class="dest-dot"></span>
+                <span>New York</span>
+                <span class="dest-dot"></span>
+                <span>Dubai</span>
+            </div>
+        </div>
+
+        <!-- Right: Badge -->
+        <div class="navbar-right">
+            <div class="nav-badge">
+                <i class="fas fa-compass"></i>
+                Start Your Journey
+            </div>
+            <span class="nav-tagline-sub">Find your travel buddy today</span>
+        </div>
+    </nav>
+
+    <div class="container" id="container">
+        <!-- Verification Screen -->
+        <div id="verification-screen"
+            style="display:none; text-align:center; padding: 50px; background: white; position: absolute; top:0; left:0; width:100%; height:100%; z-index: 1000; border-radius:20px; flex-direction: column; justify-content: center; align-items: center;">
+            <h1>Check Your Inbox</h1>
+            <p id="verify-msg" style="margin: 20px 0; color: #555;"></p>
+            <button class="main-btn" onclick="location.reload()">Back to Login</button>
+        </div>
+
+        <!-- Sign Up Form -->
+        <div class="form-container sign-up-container">
+            <form id="signUPForm">
+                <h1>Create Account</h1>
+                <input type="text" id="upName" placeholder="Name" required />
+                <input type="number" id="upAge" placeholder="Age" required />
+                <input type="text" id="upPlace" placeholder="Place" required />
+                <input type="email" id="upEmail" placeholder="Email" required />
+                <input type="password" id="upPassword" placeholder="Password" required />
+                <button type="submit" class="main-btn">Sign Up</button> <br>
+                <button type="button" id="googleSignUp" class="google-btn">
+                    <svg width="18" height="18" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                        <path fill="none" d="M0 0h48v48H0z"/>
+                    </svg>
+                    Sign up with Google
+                </button>
+
+            </form>
+        </div>
+
+        <!-- Sign In Form -->
+        <div class="form-container sign-in-container">
+            <form id="signINForm">
+                <h1>Sign In</h1>
+                <input type="email" id="inEmail" placeholder="Email" required />
+                <input type="password" id="inPassword" placeholder="Password" required />
+                <a href="#">Forgot your password?</a>
+                <button type="submit" class="main-btn">Sign In</button> <br>
+                <button type="button" id="googleSignIn" class="google-btn">
+                    <svg width="18" height="18" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                        <path fill="none" d="M0 0h48v48H0z"/>
+                    </svg>
+                    Sign in with Google
+                </button>
+
+            </form>
+        </div>
+
+        <!-- Overlay -->
+        <div class="overlay-container">
+            <div class="overlay">
+                <div class="overlay-panel overlay-left">
+                    <h1>Welcome Back!</h1>
+                    <p>To keep connected with your <br>travel buddies please login</p>
+                    <button class="ghost-btn" id="signIn">Sign In</button>
+                </div>
+                <div class="overlay-panel overlay-right">
+                    <h1>Hello, Friend!</h1>
+                    <p>Enter your details and <br>start your journey with us</p>
+                    <button class="ghost-btn" id="signUp">Sign Up</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <script type="module" src="auth.js"></script>
+</body>
+
+</html>

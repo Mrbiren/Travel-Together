@@ -1,0 +1,1647 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- PREVENT DARK MODE FLASH -->
+  <script>
+    if (localStorage.getItem('theme') === 'dark') {
+      document.documentElement.classList.add('dark-mode');
+    }
+  </script>
+  <!-- GOOGLE MAPS GLOBALS AND INITIALIZATION -->
+  <script>
+    let map;
+    let markers = [];
+    let directionsService;
+    let directionsRenderer;
+    const coordCache = {};
+
+    window.initMap = () => {
+      const mapDiv = document.getElementById('map');
+      if (!mapDiv) return;
+
+      map = new google.maps.Map(mapDiv, {
+        center: { lat: 20.5937, lng: 78.9629 }, // Center of India
+        zoom: 5,
+        styles: [
+          { "featureType": "administrative", "elementType": "labels.text.fill", "stylers": [{ "color": "#444444" }] },
+          { "featureType": "landscape", "elementType": "all", "stylers": [{ "color": "#f2f2f2" }] },
+          { "featureType": "poi", "elementType": "all", "stylers": [{ "visibility": "off" }] }
+        ]
+      });
+
+      // Note: Legacy DirectionsService has been removed to fix the REQUEST_DENIED error and deprecation warnings.
+      // Routes will now cleanly open in a new Google Maps tab, avoiding API cost and restrictions.
+
+      console.log("Map & Directions initialized successfully");
+    };
+
+    function handleMapError() {
+      const mapDiv = document.getElementById('map');
+      if (mapDiv) mapDiv.innerHTML = '<div style="display:flex; justify-content:center; align-items:center; height:100%; color:#ef4444; font-size:0.9rem; text-align:center; padding:20px;">Google Maps failed to load.<br>Please check your API key or internet connection.</div>';
+    }
+
+    window.geocodeCity = async (city) => {
+      const cleanCity = city.toLowerCase().trim();
+      if (coordCache[cleanCity]) return coordCache[cleanCity];
+
+      try {
+        const response = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(city)}&key=AIzaSyBvTfmyIftarSsq6RfqoY5lk7EFw8AYePQ`);
+        const data = await response.json();
+        if (data.status === "OK") {
+          const location = data.results[0].geometry.location;
+          coordCache[cleanCity] = location;
+          return location;
+        }
+      } catch (err) {
+        console.error("Geocoding failed for:", city, err);
+      }
+      return null;
+    };
+
+    window.updateMapMarkers = async (trips, currentUserId) => {
+      if (!map) return console.warn("Map not ready yet");
+      markers.forEach(m => m.setMap(null));
+      markers = [];
+
+      for (const trip of trips) {
+        const coords = await window.geocodeCity(trip.destination);
+        if (coords) {
+          const isOwn = trip.userId === currentUserId;
+          const marker = new google.maps.Marker({
+            position: coords,
+            map: map,
+            title: `Trip to ${trip.destination}`,
+            animation: google.maps.Animation.DROP,
+            icon: isOwn ? 'http://maps.google.com/mapfiles/ms/icons/blue-dot.png' : undefined
+          });
+
+          const infoWindow = new google.maps.InfoWindow({
+            content: `
+                        <div style="padding: 10px; font-family: 'Outfit', sans-serif; min-width: 150px;">
+                            <h4 style="margin: 0 0 5px; color: #6c5ce7; text-transform: capitalize;">Trip to ${trip.destination} ${isOwn ? '(Yours)' : ''}</h4>
+                            <p style="margin: 0 0 8px; font-size: 0.85rem; color: #64748b;">
+                                <i class="fa-solid fa-location-dot"></i> From: ${trip.source}<br>
+                                <i class="fa-regular fa-calendar"></i> ${trip.date}<br>
+                                <i class="fa-solid fa-wallet"></i> ${trip.budget}
+                            </p>
+                            <div style="display: flex; flex-direction: column; gap: 5px;">
+                                <button onclick="window.showRoute('${trip.source}', '${trip.destination}')" style="background:#3498db; color:white; border:none; padding:8px 10px; border-radius:8px; cursor:pointer; width:100%; font-weight:600; display:flex; align-items:center; justify-content:center; gap:5px;">
+                                    <i class="fa-solid fa-route"></i> Show Route
+                                </button>
+                                <button onclick="window.location.href='budget.html?tripId=${trip.id}'" style="background:linear-gradient(135deg,#e17055,#d63031); color:white; border:none; padding:8px 10px; border-radius:8px; cursor:pointer; width:100%; font-weight:600; display:flex; align-items:center; justify-content:center; gap:5px;">
+                                    <i class="fa-solid fa-piggy-bank"></i> Budget Planner
+                                </button>
+                                ${isOwn || (trip.members && trip.members.includes(currentUserId)) ?
+                '<span style="color: #27ae60; font-weight: bold; font-size: 0.8rem; text-align:center; padding: 5px;">✓ Already in Group</span>' :
+                `<button onclick="window.joinTrip('${trip.id}')" style="background:#27ae60; color:white; border:none; padding:8px 10px; border-radius:8px; cursor:pointer; width:100%; font-weight:600; display:flex; align-items:center; justify-content:center; gap:5px;">
+                                        <i class="fa-solid fa-plus"></i> Join Trip
+                                    </button>`
+              }
+                            </div>
+                        </div>
+                    `
+          });
+
+          marker.addListener("click", () => {
+            infoWindow.open(map, marker);
+          });
+          markers.push(marker);
+        }
+      }
+    };
+
+    window.showRoute = (source, destination) => {
+      // Due to legacy API deprecation and REQUEST_DENIED issues, we fallback to opening the route
+      // seamlessly in a new Google Maps tab. This requires no extra API enablement and is free.
+      const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(source)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+      window.open(url, '_blank');
+      showRouteToast(`Directions opened in a new tab!`);
+    };
+
+    window.clearRoute = () => {
+      // Directions renderer removed
+      const toast = document.getElementById('route-toast');
+      if (toast) toast.style.display = 'none';
+    };
+
+    function showRouteToast(message) {
+      let toast = document.getElementById('route-toast');
+      if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'route-toast';
+        toast.style = "position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); background: white; padding: 10px 20px; border-radius: 30px; box-shadow: 0 5px 15px rgba(0,0,0,0.2); z-index: 1000; font-family: 'Outfit', sans-serif; display: flex; align-items: center; gap: 15px; border: 1px solid #6c5ce7;";
+        document.getElementById('map').parentElement.style.position = 'relative';
+        document.getElementById('map').parentElement.appendChild(toast);
+      }
+      toast.innerHTML = `
+            <span>${message}</span>
+            <button onclick="window.clearRoute()" style="background:#e74c3c; color:white; border:none; padding:5px 10px; border-radius:15px; cursor:pointer; font-size:0.8rem;">Clear</button>
+        `;
+      toast.style.display = 'flex';
+    }
+  </script>
+</head>
+
+<body>
+  <!-- NAVBAR -->
+  <nav>
+    <div class="logo-container">
+      <img src="copyTravelTogether3.png" alt="logo">
+      <div class="logo">Travel Together</div>
+    </div>
+
+    <ul>
+      <li><a href="#">Home</a></li>
+      <li><a href="profile.html">My Profile</a></li>
+      <li><a href="#" onclick="logout()">Logout</a></li>
+      <li class="nav-item-relative">
+        <a href="#" id="messagesIcon" title="Messages" onclick="window.toggleChatPopup(event)">
+          <i class="fa-solid fa-paper-plane"></i>
+          <span id="msgBadge" class="notification-badge" style="display:none;">0</span>
+        </a>
+      </li>
+      <li class="nav-item-relative">
+        <a href="#" id="notifBell" onclick="toggleNotifDropdown(event)" style="font-size: 1.2rem;"
+          title="Notifications">
+          <i class="fa-solid fa-bell"></i>
+          <span id="notifBadge" class="notification-badge">0</span>
+        </a>
+        <div id="notifDropdown" class="notification-dropdown">
+          <div class="notification-header">
+            <span>Notifications</span>
+            <span id="notifCount">0 Pending</span>
+          </div>
+          <ul id="notifList" class="notification-list">
+            <!-- Notifications will be injected here -->
+            <li class="no-notifications">No new notifications</li>
+          </ul>
+        </div>
+      </li>
+      <li>
+        <a href="#" id="themeToggle" onclick="toggleTheme(event)" style="font-size: 1.2rem;" title="Toggle Dark Mode">
+          <i class="fa-solid fa-moon"></i>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+
+
+  <!-- THEME TOGGLE LOGIC -->
+  <script>
+    // Set correct initial icon
+    if (document.documentElement.classList.contains('dark-mode')) {
+      document.querySelector('#themeToggle i').classList.replace('fa-moon', 'fa-sun');
+    }
+
+    function toggleTheme(e) {
+      e.preventDefault();
+      document.documentElement.classList.toggle('dark-mode');
+      const isDark = document.documentElement.classList.contains('dark-mode');
+      localStorage.setItem('theme', isDark ? 'dark' : 'light');
+
+      const icon = document.querySelector('#themeToggle i');
+      if (isDark) {
+        icon.classList.replace('fa-moon', 'fa-sun');
+      } else {
+        icon.classList.replace('fa-sun', 'fa-moon');
+      }
+    }
+  </script>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-text">
+      <h1>Find Travel Buddies. Create Memories.</h1>
+      <p>Connect with people who share your destination, budget, and interests.</p>
+      <button>Start Your Journey</button>
+
+    </div>
+    <img src="Travelimage.png" alt="Learning">
+  </section>
+
+
+  <section class="video">
+    <video id="promoVideo" autoplay muted playsinline preload="auto">
+      <source src="https://res.cloudinary.com/dprpg9bbq/video/upload/v1775878154/Video_r94dps.mp4" type="video/mp4">
+    </video>
+  </section>
+
+
+
+  <!-- POPULAR DESTINATIONS -->
+  <section class="destinations">
+    <h2>Explore Popular Destinations</h2>
+    <div class="destination-box">
+      <div class="dest-card" onclick="searchDestination('Goa')">
+        <img src="goa.png" alt="Goa">
+        <div class="dest-overlay">
+          <div class="dest-info">
+            <h3>Goa</h3>
+            <span>Sunny Beaches & Nightlife</span>
+          </div>
+        </div>
+      </div>
+      <div class="dest-card" onclick="searchDestination('Manali')">
+        <img src="manali.png" alt="Manali">
+        <div class="dest-overlay">
+          <div class="dest-info">
+            <h3>Manali</h3>
+            <span>Snowy Peaks & Adventure</span>
+          </div>
+        </div>
+      </div>
+      <div class="dest-card" onclick="searchDestination('Kerala')">
+        <img src="kerala.png" alt="Kerala">
+        <div class="dest-overlay">
+          <div class="dest-info">
+            <h3>Kerala</h3>
+            <span>Lush Backwaters & Serenity</span>
+          </div>
+        </div>
+      </div>
+      <div class="dest-card" onclick="searchDestination('Jaipur')">
+        <img src="jaipur.png" alt="Jaipur">
+        <div class="dest-overlay">
+          <div class="dest-info">
+            <h3>Jaipur</h3>
+            <span>Royal Palaces & Culture</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DESTINATION SLIDER — same size as .video -->
+  <div class="dest-slider-wrap">
+    <h2 class="dest-slider-title">🗺️ Discover More of India</h2>
+    <p class="dest-slider-sub">Click a slide to instantly search for travel buddies</p>
+
+    <div class="dest-slider" id="destSlider">
+
+      <!-- Slides -->
+
+      <div class="ds-slide active" onclick="searchDestination('Rishikesh')"
+        style="background-image:url('slide_rishikesh.jpg')">
+        <div class="ds-overlay">
+          <span class="ds-tag">Uttarakhand</span>
+          <h3 class="ds-name">Rishikesh</h3>
+          <p class="ds-desc">The yoga capital of the world on the sacred Ganges — perfect for river rafting, bungee and
+            spiritual retreats.</p>
+          <span class="ds-cta">Search Buddies →</span>
+        </div>
+      </div>
+
+      <div class="ds-slide" onclick="searchDestination('Gangtok')" style="background-image:url('slide_gangtok.jpg')">
+        <div class="ds-overlay">
+          <span class="ds-tag">Sikkim</span>
+          <h3 class="ds-name">Gangtok</h3>
+          <p class="ds-desc">Nestled in the Himalayas, Gangtok dazzles with Kanchenjunga views, monasteries, and misty
+            mountain magic.</p>
+          <span class="ds-cta">Search Buddies →</span>
+        </div>
+      </div>
+
+      <div class="ds-slide" onclick="searchDestination('Assam')" style="background-image:url('slide_assam.jpg')">
+        <div class="ds-overlay">
+          <span class="ds-tag">Northeast India</span>
+          <h3 class="ds-name">Assam</h3>
+          <p class="ds-desc">Lush tea gardens, the mighty Brahmaputra River, and one-horned rhinos make Assam truly
+            unforgettable.</p>
+          <span class="ds-cta">Search Buddies →</span>
+        </div>
+      </div>
+
+      <div class="ds-slide" onclick="searchDestination('Mizoram')" style="background-image:url('slide_mizoram.jpg')">
+        <div class="ds-overlay">
+          <span class="ds-tag">Northeast India</span>
+          <h3 class="ds-name">Mizoram</h3>
+          <p class="ds-desc">Rolling blue mountains, pristine forests, and a uniquely musical culture welcome you to
+            India's hidden gem.</p>
+          <span class="ds-cta">Search Buddies →</span>
+        </div>
+      </div>
+
+      <div class="ds-slide" onclick="searchDestination('Ladakh')" style="background-image:url('slide_ladakh.jpg')">
+        <div class="ds-overlay">
+          <span class="ds-tag">Jammu &amp; Kashmir</span>
+          <h3 class="ds-name">Ladakh</h3>
+          <p class="ds-desc">Starry skies, ancient gompas, and roads that touch the sky — Ladakh is India's crown jewel
+            for adventurers.</p>
+          <span class="ds-cta">Search Buddies →</span>
+        </div>
+      </div>
+
+      <div class="ds-slide" onclick="searchDestination('Andaman')" style="background-image:url('slide_andaman.jpg')">
+        <div class="ds-overlay">
+          <span class="ds-tag">Island Territory</span>
+          <h3 class="ds-name">Andaman</h3>
+          <p class="ds-desc">Turquoise waters, vivid coral reefs, and white-sand beaches make this island paradise a
+            diver's dream destination.</p>
+          <span class="ds-cta">Search Buddies →</span>
+        </div>
+      </div>
+
+      <div class="ds-slide" onclick="searchDestination('Meghalaya')"
+        style="background-image:url('slide_meghalaya.jpg')">
+        <div class="ds-overlay">
+          <span class="ds-tag">Northeast India</span>
+          <h3 class="ds-name">Meghalaya</h3>
+          <p class="ds-desc">The abode of clouds — living root bridges, the wettest place on earth, and limestone caves
+            beyond imagination.</p>
+          <span class="ds-cta">Search Buddies →</span>
+        </div>
+      </div>
+
+      <div class="ds-slide" onclick="searchDestination('Varanasi')" style="background-image:url('slide_varanasi.jpg')">
+        <div class="ds-overlay">
+          <span class="ds-tag">Uttar Pradesh</span>
+          <h3 class="ds-name">Varanasi</h3>
+          <p class="ds-desc">One of the world's oldest cities — sacred ghats, ancient temples, and the timeless Ganga
+            Aarti await you.</p>
+          <span class="ds-cta">Search Buddies →</span>
+        </div>
+      </div>
+
+      <div class="ds-slide" onclick="searchDestination('Coorg')" style="background-image:url('slide_coorg.jpg')">
+        <div class="ds-overlay">
+          <span class="ds-tag">Karnataka</span>
+          <h3 class="ds-name">Coorg</h3>
+          <p class="ds-desc">Scotland of India — misty coffee plantations, cascading waterfalls, and rich Kodava
+            heritage in lush greenery.</p>
+          <span class="ds-cta">Search Buddies →</span>
+        </div>
+      </div>
+
+      <!-- Arrows -->
+      <button class="ds-arrow ds-prev" id="dsPrev" aria-label="Previous slide">&#8249;</button>
+      <button class="ds-arrow ds-next" id="dsNext" aria-label="Next slide">&#8250;</button>
+
+      <!-- Dots -->
+      <div class="ds-dots" id="dsDots"></div>
+    </div>
+  </div>
+
+  <style>
+    .dest-slider-wrap {
+      width: 90%;
+      max-width: 1200px;
+      margin: 0 auto 60px;
+    }
+
+    .dest-slider-title {
+      text-align: center;
+      font-size: 1.9rem;
+      font-weight: 800;
+      color: var(--text-main);
+      margin-bottom: 6px;
+    }
+
+    .dest-slider-sub {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      margin-bottom: 24px;
+    }
+
+    .dest-slider {
+      position: relative;
+      width: 100%;
+      height: 65vh;
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 15px 40px rgba(31, 38, 135, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      cursor: pointer;
+    }
+
+    .ds-slide {
+      position: absolute;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      opacity: 0;
+      transition: opacity 0.8s ease-in-out, transform 0.8s ease-in-out;
+      transform: scale(1.04);
+      user-select: none;
+    }
+
+    .ds-slide.active {
+      opacity: 1;
+      transform: scale(1);
+      z-index: 1;
+    }
+
+    .ds-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.25) 55%, transparent 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 40px 50px;
+      gap: 10px;
+    }
+
+    .ds-tag {
+      display: inline-block;
+      background: rgba(102, 126, 234, 0.9);
+      color: white;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 14px;
+      border-radius: 20px;
+      letter-spacing: 0.5px;
+      width: fit-content;
+      text-transform: uppercase;
+    }
+
+    .ds-name {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 900;
+      color: white;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
+      line-height: 1.1;
+      margin: 0;
+    }
+
+    .ds-desc {
+      font-size: clamp(0.85rem, 1.5vw, 1.05rem);
+      color: rgba(255, 255, 255, 0.88);
+      line-height: 1.6;
+      max-width: 520px;
+      margin: 0;
+    }
+
+    .ds-cta {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #a78bfa;
+      letter-spacing: 0.5px;
+      margin-top: 4px;
+      transition: color 0.3s;
+    }
+
+    .dest-slider:hover .ds-cta {
+      color: #c4b5fd;
+    }
+
+    /* Arrows */
+    .ds-arrow {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      background: rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: white;
+      font-size: 2.2rem;
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      cursor: pointer;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.3s, transform 0.2s;
+      line-height: 1;
+      padding: 0;
+    }
+
+    .ds-arrow:hover {
+      background: rgba(102, 126, 234, 0.7);
+      transform: translateY(-50%) scale(1.1);
+    }
+
+    .ds-prev {
+      left: 20px;
+    }
+
+    .ds-next {
+      right: 20px;
+    }
+
+    /* Dots */
+    .ds-dots {
+      position: absolute;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    .ds-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.4);
+      border: none;
+      cursor: pointer;
+      transition: background 0.3s, transform 0.3s;
+      padding: 0;
+    }
+
+    .ds-dot.active {
+      background: white;
+      transform: scale(1.35);
+    }
+
+    @media (max-width: 640px) {
+      .dest-slider {
+        height: 52vw;
+        min-height: 260px;
+      }
+
+      .ds-overlay {
+        padding: 24px 22px;
+      }
+
+      .ds-arrow {
+        width: 40px;
+        height: 40px;
+        font-size: 1.6rem;
+      }
+    }
+  </style>
+
+  <script>
+    (function () {
+      const slider = document.getElementById('destSlider');
+      const slides = slider.querySelectorAll('.ds-slide');
+      const dotsContainer = document.getElementById('dsDots');
+      let current = 0;
+      let timer;
+
+      // Build dots
+      slides.forEach((_, i) => {
+        const dot = document.createElement('button');
+        dot.className = 'ds-dot' + (i === 0 ? ' active' : '');
+        dot.setAttribute('aria-label', 'Go to slide ' + (i + 1));
+        dot.addEventListener('click', (e) => { e.stopPropagation(); goTo(i); resetTimer(); });
+        dotsContainer.appendChild(dot);
+      });
+
+      function goTo(n) {
+        slides[current].classList.remove('active');
+        dotsContainer.children[current].classList.remove('active');
+        current = (n + slides.length) % slides.length;
+        slides[current].classList.add('active');
+        dotsContainer.children[current].classList.add('active');
+      }
+
+      function next() { goTo(current + 1); }
+      function prev() { goTo(current - 1); }
+
+      function resetTimer() {
+        clearInterval(timer);
+        timer = setInterval(next, 4000);
+      }
+
+      document.getElementById('dsNext').addEventListener('click', (e) => { e.stopPropagation(); next(); resetTimer(); });
+      document.getElementById('dsPrev').addEventListener('click', (e) => { e.stopPropagation(); prev(); resetTimer(); });
+
+      // Pause on hover
+      slider.addEventListener('mouseenter', () => clearInterval(timer));
+      slider.addEventListener('mouseleave', resetTimer);
+
+      // Touch swipe support
+      let touchStartX = 0;
+      slider.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; }, { passive: true });
+      slider.addEventListener('touchend', (e) => {
+        const diff = touchStartX - e.changedTouches[0].clientX;
+        if (Math.abs(diff) > 40) { diff > 0 ? next() : prev(); resetTimer(); }
+      });
+
+      resetTimer();
+    })();
+
+    // Global helper called by slide clicks
+    function searchDestination(place) {
+      const input = document.getElementById('search-dest');
+      const section = document.getElementById('find-buddies-section');
+      if (input) input.value = place;
+      if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Small delay so scroll completes before search runs
+      setTimeout(() => {
+        if (typeof window.findBuddies === 'function') window.findBuddies();
+      }, 600);
+    }
+  </script>
+
+
+  <div class="dashboard-wrapper">
+    <div class="dashboard">
+
+      <div class="dashboard-section">
+        <h2 style="margin-bottom: 25px;">
+          <img src="Travelimg5.jpg" alt="Add Trip"
+            style="width: 48px; height: 48px; object-fit: contain; margin-right: 14px; vertical-align: middle;">
+          Add Your Trip
+        </h2>
+
+        <div class="form-group">
+          <div class="autocomplete-wrapper">
+            <input id="source" placeholder="Departure City (e.g., Delhi)" required>
+          </div>
+          <div class="autocomplete-wrapper">
+            <input id="dest" placeholder="Destination City (e.g., Goa)" required>
+          </div>
+          <input id="date" type="date" required style="color: #666;">
+          <input id="budget" placeholder="Max Budget (e.g., ₹5000)" required>
+          <input id="interests" class="full-width"
+            placeholder="Write comma-separated interests (e.g.,  Mountains, Food, History)" required>
+        </div>
+
+        <button onclick="addTrip()">Publish Trip Details</button>
+      </div>
+
+      <!-- INTERACTIVE MAP SECTION -->
+      <div class="dashboard-section" style="margin-bottom: 30px;">
+        <h2 style="margin-bottom: 20px;"><i class="fa-solid fa-map-location-dot"
+            style="color: #667eea; margin-right: 10px;"></i> Explore Trips on Map</h2>
+        <div id="map"
+          style="width: 100%; height: 400px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); border: 1px solid #e2e8f0;">
+        </div>
+      </div>
+
+      <div class="dashboard-section" id="find-buddies-section">
+        <h2 style="margin-bottom: 25px;">
+          <img src="Addtrip3.png" alt="Find Buddies"
+            style="width: 58px; height: 58px; object-fit: contain; margin-right: 14px; vertical-align: middle;">
+          Find Travel Buddies
+        </h2>
+
+        <div class="form-group">
+          <div class="autocomplete-wrapper">
+            <input id="search-source" placeholder="Filter by Source City (Optional)">
+          </div>
+          <div class="autocomplete-wrapper">
+            <input id="search-dest" placeholder="Search by Destination" required>
+          </div>
+          <input id="search-date" type="date" title="Travel Date (Optional)">
+          <input id="search-budget" type="number" placeholder="Budget Profile (Optional)">
+        </div>
+
+        <button onclick="find()">Search for Matches</button>
+
+        <div class="result-box" style="margin-top: 30px; background: transparent; padding: 0;">
+          <ul id="result" style="list-style-type: none; padding: 0; display: flex; flex-direction: column; gap: 15px;">
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- WHY TRAVEL TOGETHER -->
+  <section class="features" style="padding: 60px 40px; text-align: center;">
+    <h2 style="font-size: 2rem; margin-bottom: 10px;">Why Travel Together?</h2>
+    <p style="color: #888; margin-bottom: 40px; font-size: 1rem;">Everything you need to travel smarter and safer with
+      the right companions.</p>
+    <div class="feature-box"
+      style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 24px; max-width: 1000px; margin: 0 auto;">
+      <div class="feature-card"
+        style="background: white; border-radius: 16px; padding: 30px 20px; box-shadow: 0 4px 20px rgba(102,126,234,0.12); text-align: center; transition: transform 0.3s;">
+        <div style="font-size: 2.5rem; margin-bottom: 12px;">✅</div>
+        <h3 style="font-size: 1.1rem; margin-bottom: 8px; color: #2d3748;">Verified Travelers</h3>
+        <p style="font-size: 0.88rem; color: #718096;">All users are authenticated and profile-verified for your safety.
+        </p>
+      </div>
+      <div class="feature-card"
+        style="background: white; border-radius: 16px; padding: 30px 20px; box-shadow: 0 4px 20px rgba(102,126,234,0.12); text-align: center; transition: transform 0.3s;">
+        <div style="font-size: 2.5rem; margin-bottom: 12px;">🤝</div>
+        <h3 style="font-size: 1.1rem; margin-bottom: 8px; color: #2d3748;">Smart Matching System</h3>
+        <p style="font-size: 0.88rem; color: #718096;">Our algorithm matches you by destination, budget, date &
+          interests.</p>
+      </div>
+      <div class="feature-card"
+        style="background: white; border-radius: 16px; padding: 30px 20px; box-shadow: 0 4px 20px rgba(102,126,234,0.12); text-align: center; transition: transform 0.3s;">
+        <div style="font-size: 2.5rem; margin-bottom: 12px;">💸</div>
+        <h3 style="font-size: 1.1rem; margin-bottom: 8px; color: #2d3748;">Budget Friendly Trips</h3>
+        <p style="font-size: 0.88rem; color: #718096;">Split costs with your group and manage expenses with our budget
+          planner.</p>
+      </div>
+      <div class="feature-card"
+        style="background: white; border-radius: 16px; padding: 30px 20px; box-shadow: 0 4px 20px rgba(102,126,234,0.12); text-align: center; transition: transform 0.3s;">
+        <div style="font-size: 2.5rem; margin-bottom: 12px;">🔒</div>
+        <h3 style="font-size: 1.1rem; margin-bottom: 8px; color: #2d3748;">Safe &amp; Secure</h3>
+        <p style="font-size: 0.88rem; color: #718096;">Your data and connections are protected with Firebase-grade
+          security.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TRAVELER REVIEWS -->
+  <section class="experiences"
+    style="padding: 60px 40px; text-align: center; background: linear-gradient(135deg, #f0f4ff 0%, #faf0ff 100%);">
+    <h2 style="font-size: 2rem; margin-bottom: 10px;">What Travelers Are Saying</h2>
+    <p style="color: #888; margin-bottom: 40px; font-size: 1rem;">Real stories from real adventurers who found their
+      perfect travel buddy.</p>
+    <div class="review-box"
+      style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 28px; max-width: 1100px; margin: 0 auto;">
+
+      <div
+        style="background: white; border-radius: 20px; padding: 30px; box-shadow: 0 6px 25px rgba(0,0,0,0.08); text-align: left; position: relative;">
+        <div
+          style="font-size: 3rem; color: #667eea; position: absolute; top: 15px; right: 20px; opacity: 0.15; font-family: Georgia, serif;">
+          &ldquo;</div>
+        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 16px;">
+          <div
+            style="width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(135deg, #667eea, #764ba2); display: flex; align-items: center; justify-content: center; color: white; font-size: 1.2rem; font-weight: bold; flex-shrink: 0;">
+            A</div>
+          <div>
+            <div style="font-weight: 700; color: #2d3748; font-size: 0.95rem;">Aarav Mehta</div>
+            <div style="font-size: 0.8rem; color: #718096;">Trip to Goa 🌴</div>
+          </div>
+        </div>
+        <div style="color: #f59e0b; font-size: 1.1rem; margin-bottom: 12px;">★★★★★</div>
+        <p style="color: #4a5568; font-size: 0.92rem; line-height: 1.7; margin: 0;">"Found an amazing trip partner
+          within minutes! We had the same budget and interests — it was like the app read my mind. Highly recommend to
+          solo travellers."</p>
+      </div>
+
+      <div
+        style="background: white; border-radius: 20px; padding: 30px; box-shadow: 0 6px 25px rgba(0,0,0,0.08); text-align: left; position: relative;">
+        <div
+          style="font-size: 3rem; color: #667eea; position: absolute; top: 15px; right: 20px; opacity: 0.15; font-family: Georgia, serif;">
+          &ldquo;</div>
+        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 16px;">
+          <div
+            style="width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(135deg, #f093fb, #f5576c); display: flex; align-items: center; justify-content: center; color: white; font-size: 1.2rem; font-weight: bold; flex-shrink: 0;">
+            P</div>
+          <div>
+            <div style="font-weight: 700; color: #2d3748; font-size: 0.95rem;">Priya Sharma</div>
+            <div style="font-size: 0.8rem; color: #718096;">Trip to Manali 🏔️</div>
+          </div>
+        </div>
+        <div style="color: #f59e0b; font-size: 1.1rem; margin-bottom: 12px;">★★★★★</div>
+        <p style="color: #4a5568; font-size: 0.92rem; line-height: 1.7; margin: 0;">"Safe and simple to use. As a solo
+          female traveller I was nervous at first, but the verified profiles and group chat made me feel completely
+          comfortable. Loved the experience!"</p>
+      </div>
+
+      <div
+        style="background: white; border-radius: 20px; padding: 30px; box-shadow: 0 6px 25px rgba(0,0,0,0.08); text-align: left; position: relative;">
+        <div
+          style="font-size: 3rem; color: #667eea; position: absolute; top: 15px; right: 20px; opacity: 0.15; font-family: Georgia, serif;">
+          &ldquo;</div>
+        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 16px;">
+          <div
+            style="width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(135deg, #4facfe, #00f2fe); display: flex; align-items: center; justify-content: center; color: white; font-size: 1.2rem; font-weight: bold; flex-shrink: 0;">
+            R</div>
+          <div>
+            <div style="font-weight: 700; color: #2d3748; font-size: 0.95rem;">Rohit Desai</div>
+            <div style="font-size: 0.8rem; color: #718096;">Trip to Kerala 🌿</div>
+          </div>
+        </div>
+        <div style="color: #f59e0b; font-size: 1.1rem; margin-bottom: 12px;">★★★★☆</div>
+        <p style="color: #4a5568; font-size: 0.92rem; line-height: 1.7; margin: 0;">"Best travel matching platform I've
+          tried. The budget planner feature helped our group split costs perfectly. We saved ₹3,000 per person thanks to
+          this app!"</p>
+      </div>
+
+      <div
+        style="background: white; border-radius: 20px; padding: 30px; box-shadow: 0 6px 25px rgba(0,0,0,0.08); text-align: left; position: relative;">
+        <div
+          style="font-size: 3rem; color: #667eea; position: absolute; top: 15px; right: 20px; opacity: 0.15; font-family: Georgia, serif;">
+          &ldquo;</div>
+        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 16px;">
+          <div
+            style="width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(135deg, #43e97b, #38f9d7); display: flex; align-items: center; justify-content: center; color: white; font-size: 1.2rem; font-weight: bold; flex-shrink: 0;">
+            S</div>
+          <div>
+            <div style="font-weight: 700; color: #2d3748; font-size: 0.95rem;">Sneha Patel</div>
+            <div style="font-size: 0.8rem; color: #718096;">Trip to Jaipur 🏰</div>
+          </div>
+        </div>
+        <div style="color: #f59e0b; font-size: 1.1rem; margin-bottom: 12px;">★★★★★</div>
+        <p style="color: #4a5568; font-size: 0.92rem; line-height: 1.7; margin: 0;">"The matching was spot-on! Met two
+          people going to Jaipur the same weekend with the same culture interest. We're planning our next trip together
+          already. 10/10!"</p>
+      </div>
+
+      <div
+        style="background: white; border-radius: 20px; padding: 30px; box-shadow: 0 6px 25px rgba(0,0,0,0.08); text-align: left; position: relative;">
+        <div
+          style="font-size: 3rem; color: #667eea; position: absolute; top: 15px; right: 20px; opacity: 0.15; font-family: Georgia, serif;">
+          &ldquo;</div>
+        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 16px;">
+          <div
+            style="width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(135deg, #fa709a, #fee140); display: flex; align-items: center; justify-content: center; color: white; font-size: 1.2rem; font-weight: bold; flex-shrink: 0;">
+            K</div>
+          <div>
+            <div style="font-weight: 700; color: #2d3748; font-size: 0.95rem;">Kunal Joshi</div>
+            <div style="font-size: 0.8rem; color: #718096;">Trip to Ladakh 🏔️</div>
+          </div>
+        </div>
+        <div style="color: #f59e0b; font-size: 1.1rem; margin-bottom: 12px;">★★★★★</div>
+        <p style="color: #4a5568; font-size: 0.92rem; line-height: 1.7; margin: 0;">"Travel Together turned a solo trip
+          into the most memorable group adventure of my life. The group chat and real-time messaging made coordination
+          effortless!"</p>
+      </div>
+
+      <div
+        style="background: white; border-radius: 20px; padding: 30px; box-shadow: 0 6px 25px rgba(0,0,0,0.08); text-align: left; position: relative;">
+        <div
+          style="font-size: 3rem; color: #667eea; position: absolute; top: 15px; right: 20px; opacity: 0.15; font-family: Georgia, serif;">
+          &ldquo;</div>
+        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 16px;">
+          <div
+            style="width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(135deg, #a18cd1, #fbc2eb); display: flex; align-items: center; justify-content: center; color: white; font-size: 1.2rem; font-weight: bold; flex-shrink: 0;">
+            N</div>
+          <div>
+            <div style="font-weight: 700; color: #2d3748; font-size: 0.95rem;">Nisha Kapoor</div>
+            <div style="font-size: 0.8rem; color: #718096;">Trip to Manali ❄️</div>
+          </div>
+        </div>
+        <div style="color: #f59e0b; font-size: 1.1rem; margin-bottom: 12px;">★★★★☆</div>
+        <p style="color: #4a5568; font-size: 0.92rem; line-height: 1.7; margin: 0;">"Simple, clean, and effective. I
+          love that you can see the match percentage before even connecting. Saved so much time compared to random
+          Facebook groups!"</p>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer
+    style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); color: white; padding: 70px 40px 30px;">
+    <div style="max-width: 1200px; margin: 0 auto;">
+      <div
+        style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 40px; margin-bottom: 50px;">
+
+        <!-- Brand -->
+        <div>
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
+            <div
+              style="width: 42px; height: 42px; background: linear-gradient(135deg, #667eea, #764ba2); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.3rem;">
+              ✈️</div>
+            <span style="font-size: 1.35rem; font-weight: 800; letter-spacing: 0.5px;">Travel Together</span>
+          </div>
+          <p style="color: #a0aec0; font-size: 0.9rem; line-height: 1.7; margin: 0 0 20px;">
+            Your smart companion for finding verified travel buddies across India. Plan trips, split budgets, and create
+            memories — together.
+          </p>
+          <div style="display: flex; gap: 12px;">
+            <a href="#"
+              style="width: 38px; height: 38px; background: rgba(255,255,255,0.08); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; text-decoration: none; font-size: 1rem; transition: background 0.3s;">📘</a>
+            <a href="#"
+              style="width: 38px; height: 38px; background: rgba(255,255,255,0.08); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; text-decoration: none; font-size: 1rem; transition: background 0.3s;">📸</a>
+            <a href="#"
+              style="width: 38px; height: 38px; background: rgba(255,255,255,0.08); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; text-decoration: none; font-size: 1rem; transition: background 0.3s;">🐦</a>
+          </div>
+        </div>
+
+        <!-- About -->
+        <div>
+          <h4
+            style="font-size: 1rem; font-weight: 700; margin-bottom: 18px; color: #e2e8f0; text-transform: uppercase; letter-spacing: 1px;">
+            About Us</h4>
+          <p style="color: #a0aec0; font-size: 0.88rem; line-height: 1.8; margin: 0;">
+            Travel Together is a final year project built to solve the challenges solo travelers face in India. Our
+            platform uses smart matching algorithms, real-time chat, and collaborative budget planning to connect
+            like-minded travelers safely and efficiently.
+          </p>
+        </div>
+
+        <!-- Quick Links -->
+        <div>
+          <h4
+            style="font-size: 1rem; font-weight: 700; margin-bottom: 18px; color: #e2e8f0; text-transform: uppercase; letter-spacing: 1px;">
+            Quick Links</h4>
+          <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px;">
+            <li><a href="#" style="color: #a0aec0; text-decoration: none; font-size: 0.9rem; transition: color 0.3s;">🏠
+                Home</a></li>
+            <li><a href="profile.html"
+                style="color: #a0aec0; text-decoration: none; font-size: 0.9rem; transition: color 0.3s;">👤 My
+                Profile</a></li>
+            <li><a href="budget.html"
+                style="color: #a0aec0; text-decoration: none; font-size: 0.9rem; transition: color 0.3s;">💰 Budget
+                Planner</a></li>
+            <li><a href="sessions.html"
+                style="color: #a0aec0; text-decoration: none; font-size: 0.9rem; transition: color 0.3s;">📅
+                Sessions</a></li>
+            <li><a href="login.html"
+                style="color: #a0aec0; text-decoration: none; font-size: 0.9rem; transition: color 0.3s;">🔐 Login /
+                Register</a></li>
+          </ul>
+        </div>
+
+        <!-- Key Features -->
+        <div>
+          <h4
+            style="font-size: 1rem; font-weight: 700; margin-bottom: 18px; color: #e2e8f0; text-transform: uppercase; letter-spacing: 1px;">
+            Key Features</h4>
+          <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px;">
+            <li style="color: #a0aec0; font-size: 0.88rem;">✅ Verified Traveler Profiles</li>
+            <li style="color: #a0aec0; font-size: 0.88rem;">🧠 AI-Powered Match Scoring</li>
+            <li style="color: #a0aec0; font-size: 0.88rem;">💬 Real-Time Group Chat</li>
+            <li style="color: #a0aec0; font-size: 0.88rem;">🗺️ Interactive Trip Map</li>
+            <li style="color: #a0aec0; font-size: 0.88rem;">💸 Collaborative Budget Planner</li>
+            <li style="color: #a0aec0; font-size: 0.88rem;">🔔 Live Notifications</li>
+          </ul>
+        </div>
+
+      </div>
+
+      <!-- Divider -->
+      <div
+        style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 28px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;">
+        <p style="color: #718096; font-size: 0.82rem; margin: 0;">© 2026 Travel Together. Final Year Project — All
+          rights reserved.</p>
+        <p style="color: #718096; font-size: 0.82rem; margin: 0;">Built with ❤️ using Firebase, Google Maps &amp;
+          Vanilla JS</p>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    // 1. Correct Imports for Browsers
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import { getFirestore, collection, addDoc, query, where, getDocs, doc, setDoc, getDoc, onSnapshot, deleteDoc, serverTimestamp, orderBy, updateDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+    import { initChatSystem } from "./chatManager.js";
+
+    // 2. Your Firebase Configuration (Declared only ONCE)
+    const firebaseConfig = {
+      apiKey: "AIzaSyBSEFF7N-3wRtwBCBPLsNYtfGL6Pcb5zxc",
+      authDomain: "travel-together-1a76c.firebaseapp.com",
+      projectId: "travel-together-1a76c",
+      storageBucket: "travel-together-1a76c.firebasestorage.app",
+      messagingSenderId: "324149137313",
+      appId: "1:324149137313:web:636b32e541c5c71462c5e0",
+      databaseURL: "https://travel-together-1a76c-default-rtdb.firebaseio.com/"
+    };
+
+    // 3. Initialize Firebase
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let currentUserProfile = null;
+    let userConnections = {}; // Track connected user UIDs
+
+
+    // 4. AUTH PROTECTION: Check if Logged In AND Email is Verified
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        window.location.href = "login.html";
+      } else {
+        console.log("Welcome verified user:", user.email);
+        // Start real-time notifications listener
+        listenForNotifications(user.uid);
+        listenForConnections(user.uid);
+
+        // Fetch the current user's profile to get their interests for matching
+        try {
+          const docRef = doc(db, "users", user.uid);
+          const docSnap = await getDoc(docRef);
+          if (docSnap.exists()) {
+            currentUserProfile = docSnap.data();
+          }
+        } catch (err) {
+          console.error("Could not load current user profile", err);
+        }
+
+        // Initialize the new real-time chat system
+        initChatSystem(app, auth, db, user);
+      }
+    });
+
+    // 4.1 Notifications Logic
+    window.toggleNotifDropdown = (e) => {
+      e.preventDefault();
+      const dropdown = document.getElementById('notifDropdown');
+      const isOpening = !dropdown.classList.contains('active');
+      dropdown.classList.toggle('active');
+
+      if (isOpening) {
+        markNotificationsAsRead();
+      }
+    };
+
+    // Close dropdown on click outside
+    window.addEventListener('click', (e) => {
+      const dropdown = document.getElementById('notifDropdown');
+      const bell = document.getElementById('notifBell');
+      if (!dropdown.contains(e.target) && !bell.contains(e.target)) {
+        dropdown.classList.remove('active');
+      }
+    });
+
+    const processedNotifs = {}; // For session-level feedback
+
+    function listenForNotifications(uid) {
+      const q = query(collection(db, "notifications"), where("toUserId", "==", uid), orderBy("timestamp", "desc"));
+      onSnapshot(q, (snapshot) => {
+        const badge = document.getElementById('notifBadge');
+        const msgBadge = document.getElementById('msgBadge');
+        const countText = document.getElementById('notifCount');
+        const list = document.getElementById('notifList');
+
+        const allDocs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        const unreadNotifs = allDocs.filter(n => n.status === 'unread');
+
+        // Count message-related unreads for the plane icon
+        const messageNotifs = unreadNotifs.filter(n => n.type === 'message' || n.type === 'group_message');
+        const messageUnreads = messageNotifs.length;
+
+        // Count "other" unreads for the bell icon (requests, approvals, etc.)
+        const otherNotifs = unreadNotifs.filter(n => !['message', 'group_message'].includes(n.type));
+        const otherUnreads = otherNotifs.length;
+
+        const processedBatch = Object.values(processedNotifs);
+
+        // Filter the main entries list to EXCLUDE message types for the Bell dropdown
+        const entries = allDocs.filter(n => !['message', 'group_message'].includes(n.type));
+        processedBatch.forEach(p => {
+          if (!entries.find(e => e.id === p.id)) entries.push(p);
+        });
+
+        // Update Bell Badge (EXCLUDE messages)
+        badge.innerText = otherUnreads;
+        badge.style.display = otherUnreads > 0 ? 'flex' : 'none';
+
+        // Update Message Badge (ONLY messages)
+        if (msgBadge) {
+          msgBadge.innerText = messageUnreads;
+          msgBadge.style.display = messageUnreads > 0 ? 'flex' : 'none';
+        }
+
+        countText.innerText = `${otherUnreads} New`;
+        list.innerHTML = "";
+
+        if (entries.length === 0) {
+          list.innerHTML = '<li class="no-notifications">No new notifications</li>';
+          return;
+        }
+
+        entries.forEach((n) => {
+          const id = n.id;
+          const li = document.createElement('li');
+          li.className = 'notification-item';
+          if (n.status === 'unread') li.classList.add('unread');
+
+          // Build message text
+          let message = n.message;
+          if (n.sessionStatus) {
+            message = `You ${n.sessionStatus} <strong>${n.fromUserName}</strong>`;
+          } else if (!message) {
+            if (n.type === 'accepted') message = `<strong>${n.fromUserName}</strong> accepted your request!`;
+            else if (n.type === 'join_trip') message = `<strong>${n.fromUserName}</strong> joined your trip!`;
+            else if (n.type === 'join_approved') message = `Your join request was approved!`;
+            else if (n.type === 'join_request') message = `<strong>${n.fromUserName}</strong> wants to join your trip.`;
+            else if (n.type === 'message') message = `New message from <strong>${n.fromUserName}</strong>`;
+            else if (n.type === 'group_message') message = `Group message from <strong>${n.fromUserName}</strong>`;
+            else message = `<strong>${n.fromUserName}</strong> wants to connect!`;
+          }
+
+          // Build icon
+          const iconMap = {
+            request: '🤝', accepted: '✅', join_trip: '🚀', join_request: '✈️',
+            join_approved: '✅', message: '💬', group_message: '💬'
+          };
+          const icon = iconMap[n.type] || '🔔';
+
+          // Build action buttons
+          let actionBtns = '';
+          if (n.type === 'request') {
+            actionBtns += `<button class="notif-btn notif-btn-accept" onclick="window.acceptRequest('${id}', '${n.fromUserId}', '${n.fromUserName}')">Accept</button>`;
+          }
+          if (n.type === 'join_request') {
+            actionBtns += `<button class="notif-btn notif-btn-accept" onclick="window.approveJoinRequest('${id}', '${n.fromUserId}', '${n.tripId}', '${n.fromUserName}')">Approve</button>`;
+            actionBtns += `<button class="notif-btn notif-btn-dismiss" onclick="window.rejectJoinRequest('${id}', '${n.fromUserId}', '${n.tripId}')">Reject</button>`;
+          }
+          const dismissLabel = (n.type === 'accepted' || n.type === 'join_approved') ? 'Dismiss' : 'Delete';
+          actionBtns += `<button class="notif-btn notif-btn-dismiss" onclick="window.deleteNotification('${id}', '${n.fromUserName}')">${dismissLabel}</button>`;
+
+          li.innerHTML = `
+            <span class="notif-icon">${icon}</span>
+            <div class="notif-body">
+              <div class="notif-msg">${message}</div>
+              <div class="notif-actions">${actionBtns}</div>
+            </div>
+          `;
+
+          list.appendChild(li);
+        });
+      }, (err) => {
+        console.error("Notifications Listener Error:", err);
+        if (err.message.includes("index")) {
+          alert("Firestore Index Missing! Please check the browser console and click the provided link to create the required index for notifications.");
+        }
+      });
+    }
+
+    window.deleteNotification = async (notifId, senderName) => {
+      try {
+        processedNotifs[notifId] = { id: notifId, fromUserName: senderName, sessionStatus: 'Deleted' };
+        await deleteDoc(doc(db, "notifications", notifId));
+      } catch (err) {
+        console.error("Error deleting notification:", err);
+        alert("Failed to delete notification: " + err.message);
+      }
+    };
+
+    async function markNotificationsAsRead() {
+      if (!auth.currentUser) return;
+      const q = query(collection(db, "notifications"), where("toUserId", "==", auth.currentUser.uid), where("status", "==", "unread"));
+      try {
+        const snap = await getDocs(q);
+        const promises = snap.docs.map(d => setDoc(doc(db, "notifications", d.id), { status: 'read' }, { merge: true }));
+        await Promise.all(promises);
+      } catch (err) {
+        console.error("Error marking read:", err);
+      }
+    }
+    function listenForConnections(uid) {
+      const q = query(collection(db, "connections"), where("userId", "==", uid), where("status", "==", "accepted"));
+      onSnapshot(q, (snapshot) => {
+        userConnections = {};
+        snapshot.forEach(d => {
+          const data = d.data();
+          userConnections[data.connectedUserId] = data;
+        });
+      });
+    }
+
+
+    window.acceptRequest = async (notifId, senderId, senderName) => {
+      const btn = document.getElementById(`accept-${notifId}`);
+      if (btn && btn.disabled) return;
+      if (btn) btn.disabled = true;
+
+      try {
+        const myId = auth.currentUser.uid;
+        const myName = (currentUserProfile && currentUserProfile.name) ? currentUserProfile.name : auth.currentUser.email;
+
+        // 1. Update local state for feedback
+        processedNotifs[notifId] = { id: notifId, fromUserName: senderName, sessionStatus: 'Accepted' };
+
+        // 2. Add/Update connections for both users
+        await setDoc(doc(db, "connections", `${myId}_${senderId}`), {
+          userId: myId,
+          connectedUserId: senderId,
+          status: 'accepted',
+          partnerName: senderName, // Keep name for UI
+          timestamp: serverTimestamp()
+        });
+        await setDoc(doc(db, "connections", `${senderId}_${myId}`), {
+          userId: senderId,
+          connectedUserId: myId,
+          status: 'accepted',
+          partnerName: myName, // Keep name for UI
+          timestamp: serverTimestamp()
+        });
+
+        // 3. Notify the sender
+        await addDoc(collection(db, "notifications"), {
+          toUserId: senderId,
+          fromUserId: myId,
+          fromUserName: myName,
+          timestamp: serverTimestamp(),
+          type: 'accepted',
+          message: `<strong>${myName}</strong> accepted your connect request!`,
+          status: 'unread'
+        });
+
+        // 4. Delete the original notification
+        await deleteDoc(doc(db, "notifications", notifId));
+
+        alert(`You are now connected with ${senderName}!`);
+        // window.location.href = `chat.html?user=${senderId}`; // Chat removed
+      } catch (err) {
+        console.error("Error accepting request:", err);
+        alert("Failed to accept connection: " + err.message);
+      }
+    };
+
+
+    // NEW Enhanced Match Score Calculation (40% Dest, 30% Date, 20% Budget, 10% Interests)
+    function calculateMatchScore(tripData, searchParams) {
+      let score = 0;
+      const { dest, date, budget, interests } = searchParams;
+
+      // 1. Destination Match (40%)
+      if (tripData.destination && dest && (tripData.destination.toLowerCase().includes(dest.toLowerCase()) || dest.toLowerCase().includes(tripData.destination.toLowerCase()))) {
+        score += 40;
+      }
+
+      // 2. Date Match (30%)
+      if (date && tripData.date) {
+        const d1 = new Date(date);
+        const d2 = new Date(tripData.date);
+        const diffDays = Math.abs(d1 - d2) / (1000 * 60 * 60 * 24);
+
+        if (diffDays === 0) score += 30;
+        else if (diffDays <= 3) score += 20;
+        else if (diffDays <= 7) score += 10;
+      } else if (!date) {
+        score += 15; // Partial credit if no date specified
+      }
+
+      // 3. Budget Match (20%)
+      if (budget && tripData.budget) {
+        const b1 = parseInt(budget);
+        const b2 = parseInt(tripData.budget);
+        const diff = Math.abs(b1 - b2);
+
+        if (diff <= 2000) score += 20;
+        else if (diff <= 5000) score += 10;
+      } else if (!budget) {
+        score += 10; // Partial credit if no budget specified
+      }
+
+      // 4. Interests Match (10%)
+      if (interests && tripData.interests) {
+        const mine = interests.split(',').map(i => i.trim().toLowerCase()).filter(i => i);
+        const theirs = tripData.interests.split(',').map(i => i.trim().toLowerCase()).filter(i => i);
+
+        if (mine.length > 0 && theirs.length > 0) {
+          const intersection = mine.filter(i => theirs.includes(i));
+          const ratio = intersection.length / Math.max(mine.length, theirs.length);
+          score += ratio * 10;
+        }
+      }
+
+      return Math.round(score);
+    }
+
+    // 5. Add Trip Logic
+    window.addTrip = async () => {
+      const source = document.getElementById('source').value.trim();
+      const dest = document.getElementById('dest').value.trim();
+      const date = document.getElementById('date').value;
+      const budget = document.getElementById('budget').value.trim();
+      const interests = document.getElementById('interests').value.trim();
+
+      if (!source || !dest || !date || !budget || !interests) {
+        return alert("Please fill all mandatory fields: Source, Destination, Date, Budget, and Interests");
+      }
+
+      try {
+        await addDoc(collection(db, "trips"), {
+          source: source.toLowerCase(),
+          destination: dest.toLowerCase(),
+          date: date,
+          budget: budget,
+          interests: interests,
+          userId: auth.currentUser.uid,
+          userName: auth.currentUser.email,
+          members: [auth.currentUser.uid], // Initial member
+          createdAt: serverTimestamp()
+        });
+
+        // AUTO-FLOW: Immediately search for matches
+        document.getElementById('search-dest').value = dest;
+        document.getElementById('search-source').value = source;
+        document.getElementById('search-date').value = date;
+        document.getElementById('search-budget').value = budget;
+
+        alert("Trip Added Successfully! Showing matching buddies for you...");
+        window.find();
+
+        // Clear inputs
+        document.getElementById('source').value = "";
+        document.getElementById('dest').value = "";
+        document.getElementById('date').value = "";
+        document.getElementById('budget').value = "";
+        document.getElementById('interests').value = "";
+      } catch (e) {
+        console.error("Error adding trip: ", e);
+        alert("Error adding trip: " + e.message);
+      }
+    };
+
+    // 6. Find Logic
+    window.find = async () => {
+      const searchSourceVal = document.getElementById('search-source').value.trim().toLowerCase();
+      const searchDestVal = document.getElementById('search-dest').value.trim().toLowerCase();
+      const searchDate = document.getElementById('search-date').value;
+      const searchBudget = document.getElementById('search-budget').value;
+
+      if (!searchDestVal) {
+        return alert("Please enter a Destination to search.");
+      }
+
+      const resultList = document.getElementById('result');
+      resultList.innerHTML = "Searching...";
+
+      try {
+        // FORCE SYNCHRONIZATION: Explicitly fetch the current user's profile EVERY time they hit search
+        const currentUserSnap = await getDoc(doc(db, "users", auth.currentUser.uid));
+        if (currentUserSnap.exists()) {
+          currentUserProfile = currentUserSnap.data();
+        }
+
+        // Query by destination first (avoids complex index requirements)
+        const q = query(collection(db, "trips"), where("destination", "==", searchDestVal));
+        const querySnapshot = await getDocs(q);
+
+        resultList.innerHTML = "";
+        let foundCount = 0;
+
+        // We use an array of promises so we can fetch all RTDB profiles in parallel
+        const renderPromises = [];
+
+        const matchingTrips = [];
+
+        querySnapshot.forEach((docSnap) => {
+          const tripData = docSnap.data();
+          tripData.id = docSnap.id;
+
+          // Collect ALL trips for the map (including own)
+          matchingTrips.push(tripData);
+
+          // Skip own trip from the results list
+          if (tripData.userId === auth.currentUser.uid) {
+            return; // Don't render the current user's own trip card
+          }
+
+          foundCount++;
+
+          // Create a promise to fetch this user's profile and render their card
+          const renderPromise = getDoc(doc(db, "users", tripData.userId)).then(buddySnap => {
+            let buddyProfile = buddySnap.exists() ? buddySnap.data() : {};
+
+            let photoSrc = buddyProfile.photoBase64 || 'https://via.placeholder.com/80?text=No+Photo';
+            let displayName = buddyProfile.name || tripData.userName.split('@')[0];
+
+            let searcherInterests = (currentUserProfile && currentUserProfile.interests) ? currentUserProfile.interests : document.getElementById('interests').value;
+
+            // Calculate Enhanced Match Score
+            const searchParams = {
+              dest: searchDestVal,
+              date: searchDate || (currentUserProfile ? currentUserProfile.travelDate : null),
+              budget: searchBudget || (currentUserProfile ? currentUserProfile.budget : null),
+              interests: searcherInterests
+            };
+
+            let matchPercent = calculateMatchScore(tripData, searchParams);
+            let progressClass = matchPercent >= 80 ? 'match-high' : matchPercent >= 50 ? 'match-med' : 'match-low';
+
+            const li = document.createElement('li');
+
+            li.innerHTML = `
+            <div style="flex-shrink: 0; text-align: center; width: 90px;">
+              <div class="profile-link" onclick="window.location.href='profile.html?uid=${tripData.userId}'" style="width: 80px; height: 80px; border-radius: 50%; padding: 3px; background: var(--primary-gradient); margin: 0 auto; box-shadow: 0 4px 10px rgba(0,0,0,0.1);">
+                <img src="${photoSrc}" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid white;">
+              </div>
+              <h5 style="margin-top: 8px; font-size: 0.85rem; color: var(--text-main);">${displayName}</h5>
+              <div class="match-score ${progressClass}" style="font-weight: 700; font-size: 0.9rem; margin-top: 5px;">
+                ${matchPercent}% Match
+              </div>
+            </div>
+              
+            <div style="flex-grow: 1;">
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.95rem; background: #f8f9fa; padding: 12px; border-radius: 8px; border: 1px solid #eee;">
+                <div><span style="color: #888;"><i class="fa-solid fa-plane-departure" style="margin-right: 4px;"></i> From:</span> <strong>${tripData.source}</strong></div>
+                <div><span style="color: #888;"><i class="fa-solid fa-plane-arrival" style="margin-right: 4px;"></i> To:</span> <strong>${tripData.destination}</strong></div>
+                <div><span style="color: #888;"><i class="fa-regular fa-calendar-days" style="margin-right: 4px;"></i> Date:</span> <strong>${tripData.date}</strong></div>
+                <div><span style="color: #888;"><i class="fa-solid fa-wallet" style="margin-right: 4px;"></i> Budget:</span> <strong>${tripData.budget}</strong></div>
+                <div style="grid-column: span 2;"><span style="color: #888;"><i class="fa-solid fa-person-hiking" style="margin-right: 4px;"></i> Interests:</span> <strong style="color: #444;">${tripData.interests}</strong></div>
+                ${buddyProfile.age ? `<div style="grid-column: span 2;"><span style="color: #888;"><i class="fa-solid fa-user-clock" style="margin-right: 4px;"></i> Age:</span> <strong>${buddyProfile.age}</strong></div>` : ''}
+              </div>
+              
+              <div class="match-actions" style="margin-top: 10px;">
+                <button onclick="window.showRoute('${tripData.source}', '${tripData.destination}')" style="background: #3498db; width: 100%; margin-bottom: 8px;">
+                  <i class="fa-solid fa-route"></i> Show Route
+                </button>
+                <button onclick="window.location.href='budget.html?tripId=${docSnap.id}'" style="background: linear-gradient(135deg,#e17055,#d63031); width: 100%; margin-bottom: 8px; color:white; border:none; padding:10px; border-radius:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px;">
+                  <i class="fa-solid fa-piggy-bank"></i> Budget Planner
+                </button>
+                ${(tripData.members && tripData.members.includes(auth.currentUser.uid)) ?
+                `<button class="btn-connect" disabled style="background: #27ae60; width: 100%; cursor: default;">
+                    <i class="fa-solid fa-check"></i> Joined
+                  </button>` :
+                (tripData.pendingMembers && tripData.pendingMembers.includes(auth.currentUser.uid)) ?
+                  `<button class="btn-connect" disabled style="background: #95a5a6; width: 100%; cursor: default;">
+                    <i class="fa-solid fa-clock"></i> Join Requested
+                  </button>` :
+                  (matchPercent >= 60) ?
+                    `<button class="btn-connect" onclick="window.joinTrip('${docSnap.id}')" style="background: #9b59b6; width: 100%;">
+                    <i class="fa-solid fa-users"></i> Join Group
+                  </button>` :
+                    `<div style="text-align: center; color: #e74c3c; font-size: 0.8rem; margin-top: 5px; padding: 5px; background: rgba(231, 76, 60, 0.1); border-radius: 5px;">Requires 60%+ Match to join group</div>`
+              }
+              </div>
+
+              <div class="match-actions" style="border-top: 1px solid #eee; padding-top: 10px; margin-top: 10px;">
+                ${userConnections[tripData.userId] ?
+                `<span class="connected-badge"><i class="fa-solid fa-check-double"></i> Connected</span>` :
+                `<button class="btn-connect" onclick="window.sendConnectRequest('${tripData.userId}', '${displayName}')">
+                        <i class="fa-solid fa-user-plus"></i> Connect
+                    </button>`
+              }
+              </div>
+            </div>
+          `;
+            return li;
+          });
+
+
+          renderPromises.push(renderPromise);
+        });
+
+        if (foundCount === 0) {
+          resultList.innerHTML = "No travel buddies found for these criteria yet.";
+        } else {
+          // Wait for all profiles to be fetched and rendered
+          const listItems = await Promise.all(renderPromises);
+          listItems.forEach(li => resultList.appendChild(li));
+
+          // UPDATE MAP MARKERS
+          if (window.updateMapMarkers) {
+            window.updateMapMarkers(matchingTrips, auth.currentUser.uid);
+          }
+        }
+      } catch (e) {
+        console.error("Search error:", e);
+        alert("Search failed: " + e.message + "\nCheck if Firestore rules are set to public.");
+      }
+    };
+
+    // Alias for non-module callers (slider search)
+    window.findBuddies = window.find;
+
+    window.joinTrip = async (tripId) => {
+      try {
+        const tripRef = doc(db, "trips", tripId);
+        const tripSnap = await getDoc(tripRef);
+
+        if (!tripSnap.exists()) {
+          alert("Trip not found.");
+          return;
+        }
+
+        const tripData = tripSnap.data();
+        const myId = auth.currentUser.uid;
+        const myName = (currentUserProfile && currentUserProfile.name) ? currentUserProfile.name : auth.currentUser.email;
+
+        // 1. Add to pending members
+        await setDoc(tripRef, {
+          pendingMembers: arrayUnion(myId)
+        }, { merge: true });
+
+        // 2. Send join request notification
+        await addDoc(collection(db, "notifications"), {
+          toUserId: tripData.userId,
+          fromUserId: myId,
+          fromUserName: myName,
+          timestamp: serverTimestamp(),
+          type: 'join_request',
+          message: `<strong>${myName}</strong> requested to join your trip to <strong>${tripData.destination}</strong>!`,
+          status: 'unread',
+          tripId: tripId
+        });
+
+        alert("Request Sent! Please wait for the owner to approve your join request.");
+        window.find(); // Refresh UI to show "Requested" state
+
+      } catch (err) {
+        console.error("Join Request error:", err);
+        alert("Failed: " + err.message);
+      }
+    };
+
+    window.approveJoinRequest = async (notifId, requesterId, tripId, requesterName) => {
+      try {
+        const myName = auth.currentUser.displayName || auth.currentUser.email.split('@')[0];
+
+        // 1. Update trip members
+        const tripRef = doc(db, "trips", tripId);
+        try {
+          const tripSnap = await getDoc(tripRef);
+          const tripData = tripSnap.exists() ? tripSnap.data() : {};
+          await updateDoc(tripRef, {
+            members: arrayUnion(requesterId),
+            pendingMembers: (tripData.pendingMembers || []).filter(id => id !== requesterId)
+          });
+        } catch (e) { throw new Error("Trips logic failed: " + e.message); }
+
+        // 2. Update group members
+        try {
+          const groupsQuery = query(collection(db, "groups"), where("tripId", "==", tripId));
+          const groupSnaps = await getDocs(groupsQuery);
+          for (const gDoc of groupSnaps.docs) {
+            await updateDoc(doc(db, "groups", gDoc.id), {
+              members: arrayUnion(requesterId)
+            });
+          }
+        } catch (e) { throw new Error("Groups logic failed: " + e.message); }
+
+        // 3. Notify requester
+        try {
+          await addDoc(collection(db, "notifications"), {
+            toUserId: requesterId,
+            fromUserId: auth.currentUser.uid,
+            fromUserName: myName,
+            timestamp: serverTimestamp(),
+            type: 'join_approved',
+            message: `Your request to join was approved!`,
+            status: 'unread',
+            tripId: tripId
+          });
+        } catch (e) { throw new Error("Add Notification failed: " + e.message); }
+
+        // 4. Delete the original notification
+        try {
+          await deleteDoc(doc(db, "notifications", notifId));
+        } catch (e) { throw new Error("Delete Notification failed: " + e.message); }
+
+        alert(`You approved ${requesterName} to join the trip!`);
+      } catch (err) {
+        console.error("Approval error:", err);
+        alert("Approval failed: " + err.message);
+      }
+    };
+
+    window.rejectJoinRequest = async (notifId, requesterId, tripId) => {
+      try {
+        // Remove from pending members
+        const tripRef = doc(db, "trips", tripId);
+        const tripSnap = await getDoc(tripRef);
+        if (tripSnap.exists()) {
+          const pending = tripSnap.data().pendingMembers || [];
+          await updateDoc(tripRef, {
+            pendingMembers: pending.filter(id => id !== requesterId)
+          });
+        }
+        await deleteDoc(doc(db, "notifications", notifId));
+        alert("Request rejected.");
+      } catch (err) {
+        console.error("Rejection error:", err);
+      }
+    };
+
+    window.sendConnectRequest = async (targetUid, targetName) => {
+      try {
+        const user = auth.currentUser;
+        const myName = (currentUserProfile && currentUserProfile.name) ? currentUserProfile.name : user.email;
+
+        // 0. Check if either party has blocked the other
+        const blockedByMe = await getDoc(doc(db, "blocks", `${user.uid}_${targetUid}`));
+        const blockedByThem = await getDoc(doc(db, "blocks", `${targetUid}_${user.uid}`));
+        if (blockedByMe.exists()) {
+          alert("You have blocked this user. Unblock them before connecting.");
+          return;
+        }
+        if (blockedByThem.exists()) {
+          alert("You cannot connect with this user.");
+          return;
+        }
+
+        // 1. Create a pending connection entry
+        await setDoc(doc(db, "connections", `${user.uid}_${targetUid}`), {
+          userId: user.uid,
+          connectedUserId: targetUid,
+          status: 'pending',
+          partnerName: targetName,
+          timestamp: serverTimestamp()
+        });
+
+        // 2. Send the notification
+        await addDoc(collection(db, "notifications"), {
+          toUserId: targetUid,
+          fromUserId: user.uid,
+          fromUserName: myName,
+          timestamp: serverTimestamp(),
+          type: 'request',
+          message: `<strong>${myName}</strong> wants to connect with you!`,
+          status: 'unread'
+        });
+
+        alert(`Connection request sent to ${targetName}!`);
+      } catch (err) {
+        console.error("Error sending request:", err);
+        alert("Failed to send request: " + err.message);
+      }
+    };
+
+
+
+    // 7. Logout Logic
+    window.logout = () => {
+      signOut(auth).then(() => {
+        window.location.href = "login.html";
+      }).catch((error) => {
+        console.error("Logout Error", error);
+      });
+    };
+
+  </script>
+
+  <!-- GOOGLE MAPS API -->
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBvTfmyIftarSsq6RfqoY5lk7EFw8AYePQ&callback=initMap"
+    async defer onerror="handleMapError()"></script>
+  <script src="autocomplete.js"></script>
+</body>
+
+</html>
